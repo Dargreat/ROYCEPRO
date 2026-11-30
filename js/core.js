@@ -107,9 +107,13 @@ async function profilesByIds(ids) {
 }
 async function loadMe() {
   var id = uid();
+  var md = (S.session && S.session.user && S.session.user.user_metadata) || {};
+  /* role from the sign-up data first, so a slow or failed profile load can never turn a tasker into a customer */
+  if (md.role === 'tasker' || md.role === 'user') { S.role = md.role; }
+  S.name = md.full_name || S.name || 'there';
   S.me = await qq(sb.from('profiles').select('*').eq('id', id).single());
-  S.priv = (await qq(sb.from('profile_private').select('*').eq('id', id).maybeSingle())) || {};
-  S.role = S.me.role; S.name = S.me.full_name || 'there';
+  S.role = S.me.role; S.name = S.me.full_name || S.name || 'there';
+  try { S.priv = (await qq(sb.from('profile_private').select('*').eq('id', id).maybeSingle())) || {}; } catch (e) { S.priv = {}; console.error(e); }
 }
 async function loadNotifs() {
   var rows = await qq(sb.from('notifications').select('*').eq('user_id', uid()).order('created_at', { ascending: false }).limit(50));
@@ -275,7 +279,9 @@ function updateChrome() {
 /* ---------- auth ---------- */
 function homeRoute() { return S.role === 'tasker' ? 'tasker' : 'dashboard'; }
 async function afterSignIn() {
-  await loadMe(); await loadChrome(); startRealtime();
+  try { await loadMe(); } catch (e) { console.error(e); toast('Could not load your profile: ' + msg(e)); S.loadErr = msg(e); }
+  try { await loadChrome(); } catch (e) { console.error(e); }
+  startRealtime();
 }
 function clearSession() {
   stopRealtime();
