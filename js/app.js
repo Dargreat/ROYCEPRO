@@ -78,7 +78,7 @@ async function safe(fn) { try { return await fn(); } catch (e) { console.error(e
 
 /* ---------- clicks ---------- */
 document.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-theme-toggle],[data-seg],[data-eye],[data-chip],[data-conv],[data-notif],[data-readall],[data-stab],[data-mf],[data-menu],[data-filter],[data-accept],[data-activate],[data-msgto],[data-confirm],[data-stars],[data-milestone],[data-complete],[data-addupd],[data-refresh],[data-report],[data-del],[data-fill-loc],[data-newticket],[data-oauth],[data-forgot],[data-logout],[data-nf],[data-rev],[data-rmskill],[data-addskill],[data-mback],[data-scroll],[data-go],[data-cat]');
+  var t = ev.target.closest('[data-theme-toggle],[data-seg],[data-eye],[data-chip],[data-conv],[data-notif],[data-readall],[data-stab],[data-mf],[data-menu],[data-filter],[data-accept],[data-activate],[data-msgto],[data-confirm],[data-stars],[data-complete],[data-addupd],[data-refresh],[data-report],[data-del],[data-fill-loc],[data-newticket],[data-oauth],[data-forgot],[data-logout],[data-nf],[data-rev],[data-rmskill],[data-addskill],[data-mback],[data-scroll],[data-go],[data-cat]');
   if (!t) return;
   var d = t.dataset;
 
@@ -138,15 +138,6 @@ document.addEventListener('click', function (ev) {
     return;
   }
   if (d.stars) { S.reviewStars = +d.stars; var tx = val('rv-text'); render(true); var e2 = document.getElementById('rv-text'); if (e2) e2.value = tx; return; }
-  if (t.hasAttribute('data-milestone')) {
-    safe(async function () {
-      var a = S.active; if (!a) return; var n = milestoneCount();
-      if (n >= 3) { await qq(sb.rpc('mark_completed', { p_task_id: a.id })); toast('Marked as completed. Waiting for the customer.'); }
-      else { await qq(sb.rpc('post_progress', { p_task_id: a.id, p_kind: MILESTONES[n], p_note: null, p_image: null })); toast('Milestone posted'); }
-      await loadTaskerHome(); render(true);
-    });
-    return;
-  }
   if (t.hasAttribute('data-complete')) {
     safe(async function () { var a = S.active; if (!a) return; await qq(sb.rpc('mark_completed', { p_task_id: a.id })); toast('Marked as completed. Waiting for the customer.'); await loadTaskerHome(); render(true); });
     return;
@@ -210,6 +201,7 @@ document.addEventListener('submit', function (ev) {
   if (id === 'post-task') return doPostTask();
   if (id === 'msg-form') return doSendMsg();
   if (id === 'upd-form') return doUpdate();
+  if (id === 'ms-form') return doMilestone(f);
   if (id === 'review-form') return doReview();
   if (id === 'st-form') return doSaveProfile();
   if (id === 'acc-form') return doSaveAccount();
@@ -241,23 +233,41 @@ async function doLogin() {
   catch (e) { busy('li-btn', false); setErr('li-err', /confirm/i.test(msg(e)) ? 'Please confirm your email first. Check your inbox.' : msg(e)); }
 }
 async function doPostTask() {
-  var name = val('pt-name'), budget = +val('pt-budget'), cat = val('pt-cat'), days = +val('pt-time'), loc = val('pt-loc'), desc = val('pt-desc');
+  var name = val('pt-name'), budget = +val('pt-budget'), cat = val('pt-cat'), dueRaw = val('pt-due'), loc = val('pt-loc'), desc = val('pt-desc');
   if (name.length < 4) return setErr('pt-err', 'Give your task a short name.');
-  if (!(budget >= 100)) return setErr('pt-err', 'Enter a budget of at least ₦100.');
+  if (!(budget >= 100)) return setErr('pt-err', 'Enter a budget of at least \u20A6100.');
   if (!cat) return setErr('pt-err', 'Choose a category.');
-  if (!days) return setErr('pt-err', 'Choose a timeline.');
+  if (!dueRaw) return setErr('pt-err', 'Choose the deadline date and time.');
+  var dueD = new Date(dueRaw);
+  if (isNaN(dueD.getTime()) || dueD.getTime() < Date.now() + 5 * 60000) return setErr('pt-err', 'The deadline must be in the future.');
   if (!loc) return setErr('pt-err', 'Enter the location.');
   if (desc.length < 10) return setErr('pt-err', 'Describe what you need in a sentence or two.');
+  var reqs = (document.getElementById('pt-req').value || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+  if (reqs.length > 10) return setErr('pt-err', 'Please keep to 10 requirements or fewer.');
+  if (reqs.some(function (x) { return x.length > 120; })) return setErr('pt-err', 'Each requirement must be under 120 characters.');
+  var mc = +val('pt-mcount') || 0, ms = [];
+  for (var i = 0; i < mc; i++) { var n = val('pt-ms-' + i); if (!n) return setErr('pt-err', 'Type a name for milestone ' + (i + 1) + '.'); ms.push(n.slice(0, 60)); }
   var file = (document.getElementById('pt-file').files || [])[0];
   if (file && file.size > 5 * 1024 * 1024) return setErr('pt-err', 'Choose a file under 5MB.');
   setErr('pt-err', ''); busy('pt-btn', true, 'Posting...');
   try {
-    var url = null; if (file && /^image\//.test(file.type)) url = await uploadFile('task-media', file);
-    var due = new Date(Date.now() + days * 864e5).toISOString();
-    await qq(sb.from('tasks').insert({ customer_id: uid(), title: name, description: desc, category: cat, budget: budget, location: loc, due_at: due, image_url: url, priority: days <= 1 ? 'High' : days <= 3 ? 'Medium' : 'Low', requirements: [], tags: [cat] }));
-    toast('Task posted! Taskers can now apply.');
+    var url = null; if (file) url = await uploadFile('task-media', file);
+    var hrs = (dueD.getTime() - Date.now()) / 36e5;
+    await qq(sb.from('tasks').insert({ customer_id: uid(), title: name, description: desc, category: cat, budget: budget, location: loc, due_at: dueD.toISOString(), image_url: url, priority: hrs <= 24 ? 'High' : hrs <= 72 ? 'Medium' : 'Low', requirements: reqs, milestones: ms, tags: [cat] }));
+    toast('Task posted! Taskers can now accept it.');
     await loadMyTasks(); S.myFilter = 'all'; go('my-tasks');
   } catch (e) { busy('pt-btn', false); setErr('pt-err', msg(e)); }
+}
+async function doMilestone(form) {
+  var a = S.active; if (!a) return;
+  var n = +form.dataset.ms, file = (document.getElementById('ms-file').files || [])[0], note = val('ms-note');
+  if (!file) return setErr('ms-err', 'Add a photo as evidence first.');
+  setErr('ms-err', ''); busy('ms-btn', true, 'Uploading...');
+  try {
+    var url = await uploadFile('evidence', file);
+    await qq(sb.rpc('post_milestone', { p_task_id: a.id, p_index: n, p_note: note || null, p_image: url }));
+    toast('Milestone submitted'); await loadTaskerHome(); render(true);
+  } catch (e) { busy('ms-btn', false); setErr('ms-err', msg(e)); }
 }
 async function doSendMsg() {
   var inp = document.getElementById('msg-in'), body = inp.value.trim(); if (!body) return;
@@ -351,6 +361,13 @@ document.addEventListener('change', function (ev) {
     if (f && f.size > 5 * 1024 * 1024) { t.value = ''; if (l) l.textContent = 'Click to upload or drag and drop'; setErr('pt-err', 'That file is over 5MB.'); }
     else if (l) l.textContent = f ? f.name : 'Click to upload or drag and drop';
   }
+  else if (t.id === 'pt-mcount') {
+    var keep = []; for (var k = 0; k < 8; k++) keep.push(val('pt-ms-' + k));
+    var cnt = +t.value || 0, h = '';
+    for (var m = 0; m < cnt; m++) h += '<div class="in" style="margin-top:8px"><b style="font-size:13px;color:var(--muted);flex:none">' + (m + 1) + '</b><input id="pt-ms-' + m + '" maxlength="60" placeholder="Milestone ' + (m + 1) + ' name, e.g. ' + ['Items bought', 'Picked up', 'On the way', 'Delivered', 'Receipt shared', 'Done'][m] + '" aria-label="Milestone ' + (m + 1) + ' name" value="' + esc(keep[m] || '') + '"></div>';
+    var box = document.getElementById('pt-ms'); if (box) box.innerHTML = h;
+  }
+  else if (t.id === 'ms-file') { var l3 = document.getElementById('ms-file-l'); if (l3) l3.textContent = t.files[0] ? t.files[0].name : 'Add a photo as evidence'; }
   else if (t.id === 'upd-file') { var l2 = document.getElementById('upd-file-l'); if (l2) l2.textContent = t.files[0] ? 'Attached: ' + t.files[0].name : ''; }
   else if (t.dataset && t.dataset.nt) {
     var k = t.dataset.nt;

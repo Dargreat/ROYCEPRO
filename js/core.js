@@ -74,11 +74,13 @@ function avatar(c, size) {
 }
 function stars(n) { var h = ''; for (var i = 1; i <= 5; i++) h += '<svg class="ic" style="opacity:' + (i <= Math.round(n) ? 1 : .25) + '"><use href="#i-star"/></svg>'; return '<span class="stars" aria-label="' + n + ' stars">' + h + '</span>'; }
 
+function isVideo(u) { return /\.(mp4|mov|webm)(\?|$)/i.test(u || ''); }
+function fmtDue(ts) { var d = new Date(ts); return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') + ', ' + d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase(); }
 function shapeTask(r) {
   return {
     id: r.id, t: r.title, loc: r.location, due: dueDays(r.due_at), price: r.budget, status: STATUS[r.status] || r.status, raw: r.status,
-    img: r.image_url || CAT_IMG[r.category] || 't-doc', cat: r.category, apps: r.applicant_count || 0, desc: r.description,
-    reqs: (r.requirements && r.requirements.length) ? r.requirements : ['Be reliable and on time', 'Share an update when done'],
+    img: (r.image_url && !isVideo(r.image_url)) ? r.image_url : (CAT_IMG[r.category] || 't-doc'), media: r.image_url || '', mss: r.milestones || [], cat: r.category, apps: r.applicant_count || 0, desc: r.description,
+    reqs: r.requirements || [],
     tags: (r.tags && r.tags.length) ? r.tags : [r.category], pri: r.priority, urgent: r.priority === 'High',
     customer_id: r.customer_id, tasker_id: r.tasker_id, created: r.created_at, dueAt: r.due_at
   };
@@ -157,7 +159,7 @@ async function loadMyApps() {
 }
 async function loadUpdates(taskId) {
   var rows = await qq(sb.from('progress_updates').select('*').eq('task_id', taskId).order('created_at', { ascending: true }));
-  return rows.map(function (u) { return { id: u.id, kind: u.kind, text: u.note, img: u.image_url, ago: ago(u.created_at), at: u.created_at }; });
+  return rows.map(function (u) { return { id: u.id, kind: u.kind, text: u.note, img: u.image_url, ms: u.milestone, ago: ago(u.created_at), at: u.created_at }; });
 }
 async function loadTaskerHome() {
   var me = uid();

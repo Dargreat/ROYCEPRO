@@ -74,13 +74,13 @@ function filt(list) {
   var q = S.q.trim().toLowerCase();
   var r = list.filter(function (t) { var c = (S.cat === 'All' || t.cat === S.cat); return c && (!q || (t.t + ' ' + t.loc + ' ' + t.cat).toLowerCase().indexOf(q) > -1); });
   if (S.sort === 'high') r = r.slice().sort(function (a, b) { return b.price - a.price; });
-  if (S.sort === 'soon') r = r.slice().sort(function (a, b) { return a.due - b.due; });
+  if (S.sort === 'soon') r = r.slice().sort(function (a, b) { return new Date(a.dueAt) - new Date(b.dueAt); });
   return r;
 }
 function mrow(t, pub) {
   var applied = S.myApps[t.id];
   var btn = pub ? '<button class="btn btn-p btn-sm" data-go="signup" data-role="tasker">Accept</button>' : '<button class="btn btn-p btn-sm" data-go="task-detail" data-view="' + t.id + '">' + 'View Task' + '</button>';
-  return '<div class="row" style="cursor:default">' + th(t.img) + '<div class="tt"><b>' + esc(t.t) + '</b><div class="meta">' + ic('pin') + esc(t.loc) + ' • ' + ic('cal') + (t.due === 0 ? 'Due today' : 'Due in ' + t.due + (t.due === 1 ? ' day' : ' days')) + ' • ' + esc(t.cat === 'Deliveries' ? 'Delivery' : t.cat) + '</div></div><span class="amt">' + money(t.price) + '</span>' + btn + '</div>';
+  return '<div class="row" style="cursor:default">' + th(t.img) + '<div class="tt"><b>' + esc(t.t) + '</b><div class="meta">' + ic('pin') + esc(t.loc) + ' • ' + ic('cal') + dueLabel(t) + ' • ' + esc(t.cat === 'Deliveries' ? 'Delivery' : t.cat) + '</div></div><span class="amt">' + money(t.price) + '</span>' + btn + '</div>';
 }
 function resHTML(pub) {
   var l = filt(market());
