@@ -56,6 +56,7 @@ function signup() {
     '<label class="field">' + ic('user') + '<input id="su-name" type="text" placeholder="Full Name" autocomplete="name" aria-label="Full name"></label>' +
     '<label class="field">' + ic('mail') + '<input id="su-email" type="email" placeholder="Email Address" autocomplete="email" aria-label="Email address"></label>' +
     '<label class="field">' + ic('phone') + '<input id="su-phone" type="tel" placeholder="Phone Number" autocomplete="tel" aria-label="Phone number"></label>' +
+    (S.signupRole === 'tasker' ? '<label class="field">' + ic('pin') + '<select id="su-state" aria-label="State" style="flex:1;min-width:0;border:0;background:transparent;font:inherit;color:inherit;outline:0"><option value="">Your state</option>' + NG_STATES.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></label><label class="field">' + ic('pin') + '<input id="su-city" type="text" placeholder="Your city or town" autocomplete="address-level2" aria-label="City" maxlength="60"></label><p class="muted" style="font-size:12.5px;margin:-4px 0 10px;text-align:left">You will see tasks in your state first. You can switch to other states or all of Nigeria any time.</p>' : '') +
     '<label class="field">' + ic('lock') + '<input id="su-pass" type="password" placeholder="Password" autocomplete="new-password" aria-label="Password"><button type="button" class="eye" data-eye="su-pass" aria-label="Show password">' + ic('eyeoff') + '</button></label>' +
     '<p class="err" id="su-err" role="alert"></p><button class="btn btn-p btn-block" id="su-btn" style="height:56px;font-size:17px" type="submit">Create Account ' + ic('arrow') + '</button>' + oauthButtons() +
     '<p style="margin-top:20px;color:var(--muted);font-size:16px">Already have an account? <a href="#login" style="color:var(--brand);font-weight:700">Log In</a></p></form></div>';
@@ -65,35 +66,71 @@ function login() {
     '<label class="field">' + ic('mail') + '<input id="li-email" type="email" placeholder="Email Address" autocomplete="email" aria-label="Email address"></label>' +
     '<label class="field">' + ic('lock') + '<input id="li-pass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><button type="button" class="eye" data-eye="li-pass" aria-label="Show password">' + ic('eyeoff') + '</button></label>' +
     '<p style="text-align:right;margin:-2px 0 8px"><button type="button" class="link" data-forgot>Forgot password?</button></p>' +
-    '<p class="err" id="li-err" role="alert"></p><button class="btn btn-p btn-block" id="li-btn" style="height:56px;font-size:17px" type="submit">Log In ' + ic('arrow') + '</button>' + oauthButtons() +
+    '<p class="err" id="li-err" role="alert">' + esc(S.banMsg) + '</p><button class="btn btn-p btn-block" id="li-btn" style="height:56px;font-size:17px" type="submit">Log In ' + ic('arrow') + '</button>' + oauthButtons() +
     '<p style="margin-top:20px;color:var(--muted);font-size:16px">New to Royce? <a href="#signup" style="color:var(--brand);font-weight:700">Sign Up</a></p></form></div>';
 }
 
 /* ---------- browse (public) + shared list helpers ---------- */
+function isTasker() { return !!(S.session && S.role === 'tasker'); }
+function scopeVal() {
+  if (S.scope) return S.scope;
+  return (isTasker() && S.me && S.me.state) ? 'mine' : 'all';
+}
+function scopeName() {
+  var sc = scopeVal();
+  if (sc === 'all') return 'all of Nigeria';
+  if (sc === 'mine') return S.me.state;
+  if (sc === 'city') return (S.me.city || '') + ', ' + (S.me.state || '');
+  return sc;
+}
 function filt(list) {
-  var q = S.q.trim().toLowerCase();
-  var r = list.filter(function (t) { var c = (S.cat === 'All' || t.cat === S.cat); return c && (!q || (t.t + ' ' + t.loc + ' ' + t.cat).toLowerCase().indexOf(q) > -1); });
+  var q = S.q.trim().toLowerCase(), sc = scopeVal(), now = Date.now(), me = S.me || {};
+  var r = list.filter(function (t) {
+    if (S.cat !== 'All' && t.cat !== S.cat) return false;
+    if (sc === 'mine' && t.state !== me.state) return false;
+    if (sc === 'city' && !(t.state === me.state && (t.city || '').toLowerCase() === (me.city || '').toLowerCase())) return false;
+    if (sc !== 'all' && sc !== 'mine' && sc !== 'city' && t.state !== sc) return false;
+    if (S.qf.high && t.price < 10000) return false;
+    if (S.qf.soon && !(new Date(t.dueAt).getTime() - now <= 864e5)) return false;
+    if (S.qf.urgent && !t.urgent) return false;
+    if (S.qf.fresh && now - new Date(t.created).getTime() > 864e5) return false;
+    if (S.qf.mss && !t.mss.length) return false;
+    return !q || (t.t + ' ' + t.loc + ' ' + t.cat + ' ' + t.city + ' ' + t.state).toLowerCase().indexOf(q) > -1;
+  });
   if (S.sort === 'high') r = r.slice().sort(function (a, b) { return b.price - a.price; });
-  if (S.sort === 'soon') r = r.slice().sort(function (a, b) { return new Date(a.dueAt) - new Date(b.dueAt); });
+  else if (S.sort === 'low') r = r.slice().sort(function (a, b) { return a.price - b.price; });
+  else if (S.sort === 'soon') r = r.slice().sort(function (a, b) { return new Date(a.dueAt) - new Date(b.dueAt); });
+  else r = r.slice().sort(function (a, b) { return new Date(b.created) - new Date(a.created); });
   return r;
 }
 function mrow(t, pub) {
   var applied = S.myApps[t.id];
   var btn = pub ? '<button class="btn btn-p btn-sm" data-go="signup" data-role="tasker">Accept</button>' : '<button class="btn btn-p btn-sm" data-go="task-detail" data-view="' + t.id + '">' + 'View Task' + '</button>';
-  return '<div class="row" style="cursor:default">' + th(t.img) + '<div class="tt"><b>' + esc(t.t) + '</b><div class="meta">' + ic('pin') + esc(t.loc) + ' • ' + ic('cal') + dueLabel(t) + ' • ' + esc(t.cat === 'Deliveries' ? 'Delivery' : t.cat) + '</div></div><span class="amt">' + money(t.price) + '</span>' + btn + '</div>';
+  return '<div class="row" style="cursor:default">' + th(t.img) + '<div class="tt"><b>' + esc(t.t) + '</b><div class="meta">' + ic('pin') + esc(place(t)) + ' • ' + ic('cal') + dueLabel(t) + ' • ' + esc(t.cat === 'Deliveries' ? 'Delivery' : t.cat) + '</div></div><span class="amt">' + money(t.price) + '</span>' + btn + '</div>';
 }
 function resHTML(pub) {
   var l = filt(market());
   if (l.length) return l.map(function (t) { return mrow(t, pub); }).join('');
-  return '<p class="empty">' + (S.board.length ? 'No tasks match your search. Try another category.' : 'No open tasks right now. Check back soon.') + '</p>';
+  var sc = scopeVal();
+  return '<p class="empty">' + (sc !== 'all' ? 'No tasks in ' + esc(scopeName()) + ' match right now.' : (S.board.length ? 'No tasks match your filters.' : 'No open tasks right now. Check back soon.')) + '</p>' + (sc !== 'all' ? '<p style="text-align:center;padding-bottom:12px"><button class="btn btn-o btn-sm" data-scope="all">Show all of Nigeria</button></p>' : '');
 }
+function resMeta() { var n = filt(market()).length; return n + (n === 1 ? ' task' : ' tasks') + ' in ' + esc(scopeName()); }
 function chips() { return '<div class="chips">' + ['All'].concat(CATS.map(function (c) { return c[0]; })).map(function (c) { return '<button class="chipb ' + (S.cat === c ? 'on' : '') + '" data-chip="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>'; }
+function qfChips() {
+  function q(k, l) { return '<button class="chipb ' + (S.qf[k] ? 'on' : '') + '" data-qf="' + k + '">' + l + '</button>'; }
+  return '<div class="chips" style="margin-top:8px" aria-label="Quick filters">' + q('high', 'High budget (\u20A610,000+)') + q('soon', 'Due in 24 hours') + q('urgent', 'Urgent') + q('fresh', 'Posted today') + q('mss', 'Has milestones') + '</div>';
+}
 function tools() {
   function o(v, t) { return '<option value="' + v + '"' + (S.sort === v ? ' selected' : '') + '>' + t + '</option>'; }
-  return '<div class="tools"><label class="in">' + ic('search') + '<input id="list-q" type="search" placeholder="Search tasks, places, categories..." value="' + esc(S.q) + '" aria-label="Search tasks"></label><label class="in" style="flex:0 1 200px"><select id="list-sort" aria-label="Sort tasks">' + o('new', 'Newest') + o('high', 'Highest budget') + o('soon', 'Due soonest') + '</select>' + ic('chev') + '</label></div>';
+  var sc = scopeVal(), me = S.me || {}, st = '';
+  function so(v, t) { return '<option value="' + esc(v) + '"' + (sc === v ? ' selected' : '') + '>' + esc(t) + '</option>'; }
+  if (isTasker() && me.state) st += so('mine', 'My state: ' + me.state);
+  if (isTasker() && me.state && me.city) st += so('city', 'My city: ' + me.city);
+  st += so('all', 'Nationwide') + '<optgroup label="Other states">' + NG_STATES.map(function (x) { return so(x, x); }).join('') + '</optgroup>';
+  return '<div class="tools"><label class="in">' + ic('search') + '<input id="list-q" type="search" placeholder="Search tasks, places, categories..." value="' + esc(S.q) + '" aria-label="Search tasks"></label><label class="in" style="flex:0 1 220px"><select id="list-state" aria-label="Where">' + st + '</select>' + ic('chev') + '</label><label class="in" style="flex:0 1 200px"><select id="list-sort" aria-label="Sort tasks">' + o('new', 'Newest') + o('high', 'Highest budget') + o('low', 'Lowest budget') + o('soon', 'Nearest deadline') + '</select>' + ic('chev') + '</label></div>' + (isTasker() && !me.state ? '<p class="muted" style="font-size:13px;margin:8px 2px 0">Set your default state in <button class="link" data-go="profile-settings" data-stab="profile">Profile Settings</button> to see nearby tasks first.</p>' : '');
 }
 function browse() {
-  return pubPage('browse', '<div class="pg-h"><div><h1>Explore Tasks</h1><p class="muted">Real tasks from real people across Lagos. Sign up as a tasker to accept.</p></div><button class="btn btn-p" data-go="signup" data-role="tasker">Start Earning ' + ic('arrow') + '</button></div>' + tools() + chips() + '<div class="panel" style="margin-top:14px"><div class="rows" id="res">' + resHTML(true) + '</div></div>');
+  return pubPage('browse', '<div class="pg-h"><div><h1>Explore Tasks</h1><p class="muted">Real tasks from real people across Nigeria. Sign up as a tasker to accept.</p></div><button class="btn btn-p" data-go="signup" data-role="tasker">Start Earning ' + ic('arrow') + '</button></div>' + tools() + chips() + qfChips() + '<p class="muted" id="res-meta" style="margin:10px 2px 0;font-size:13.5px">' + resMeta() + '</p><div class="panel" style="margin-top:10px"><div class="rows" id="res">' + resHTML(true) + '</div></div>');
 }
 
 /* ---------- info pages ---------- */

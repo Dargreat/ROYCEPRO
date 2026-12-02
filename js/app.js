@@ -52,16 +52,18 @@ async function boot() {
     sess = res.data && res.data.session;
     if (u.searchParams.get('code') || u.searchParams.get('error_description')) { history.replaceState(null, '', location.pathname + location.hash); }
   } catch (e) { console.error(e); }
-  if (sess) { S.session = sess; try { await afterSignIn(); } catch (e) { console.error(e); toast(msg(e)); } }
+  if (sess) { S.session = sess; try { if ((await afterSignIn()) === false) { location.hash = '#login'; } } catch (e) { console.error(e); toast(msg(e)); } }
   sb.auth.onAuthStateChange(function (ev, s) {
     setTimeout(async function () {
       if (ev === 'SIGNED_IN' && s && !S.session) {
         S.session = s;
-        try { await afterSignIn(); } catch (e) { console.error(e); }
+        var okIn = true;
+        try { okIn = await afterSignIn(); } catch (e) { console.error(e); }
+        if (okIn === false) { go('login'); return; }
         var r = route();
         if (r === 'login' || r === 'signup' || r === 'landing') go(homeRoute()); else render();
       } else if (ev === 'SIGNED_OUT') {
-        clearSession(); go('landing');
+        clearSession(); go(S.banMsg ? 'login' : 'landing');
       } else if (ev === 'TOKEN_REFRESHED' && s) { S.session = s; }
       else if (ev === 'PASSWORD_RECOVERY') { S.session = s; try { await afterSignIn(); } catch (e) {} S.setTab = 'security'; toast('Choose a new password below.'); go('profile-settings'); }
     }, 0);
@@ -78,7 +80,7 @@ async function safe(fn) { try { return await fn(); } catch (e) { console.error(e
 
 /* ---------- clicks ---------- */
 document.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-theme-toggle],[data-seg],[data-eye],[data-chip],[data-conv],[data-notif],[data-readall],[data-stab],[data-mf],[data-menu],[data-filter],[data-accept],[data-activate],[data-msgto],[data-confirm],[data-stars],[data-complete],[data-addupd],[data-refresh],[data-report],[data-del],[data-fill-loc],[data-newticket],[data-oauth],[data-forgot],[data-logout],[data-nf],[data-rev],[data-rmskill],[data-addskill],[data-mback],[data-scroll],[data-go],[data-cat]');
+  var t = ev.target.closest('[data-theme-toggle],[data-seg],[data-eye],[data-chip],[data-conv],[data-notif],[data-readall],[data-stab],[data-mf],[data-menu],[data-filter],[data-accept],[data-release],[data-release-yes],[data-release-no],[data-qf],[data-scope],[data-activate],[data-msgto],[data-confirm],[data-stars],[data-complete],[data-addupd],[data-refresh],[data-report],[data-del],[data-fill-loc],[data-newticket],[data-oauth],[data-forgot],[data-logout],[data-nf],[data-rev],[data-rmskill],[data-addskill],[data-mback],[data-scroll],[data-go],[data-cat]');
   if (!t) return;
   var d = t.dataset;
 
@@ -118,6 +120,20 @@ document.addEventListener('click', function (ev) {
   if (d.viewp !== undefined) { S.viewing = +d.viewp; render(true); return; }
   if (d.prop) { S.open[d.prop] = !S.open[d.prop]; render(true); return; }
   if (d.activate) { S.activeId = d.activate; safe(async function () { await loadTaskerHome(); render(true); }); return; }
+  if (d.qf) { S.qf[d.qf] = !S.qf[d.qf]; rerenderList(); return; }
+  if (d.scope) { S.scope = d.scope; render(true); return; }
+  if (d.release) { S.relAsk = d.release; render(true); return; }
+  if (t.hasAttribute('data-release-no')) { S.relAsk = ''; render(true); return; }
+  if (d.releaseYes) {
+    t.disabled = true; t.textContent = 'Releasing...';
+    safe(async function () {
+      try {
+        await qq(sb.rpc('release_task', { p_task_id: d.releaseYes }));
+        S.relAsk = ''; S.activeId = null; await loadTaskerHome(); await loadBoard(); toast('Task released. It is back on the list.'); go('tasker');
+      } catch (e) { S.relAsk = ''; render(true); setErr('rel-err', msg(e)); toast(msg(e)); }
+    });
+    return;
+  }
   if (d.accept) {
     var btn = t; btn.disabled = true; setErr('ap-err', '');
     (async function () {
@@ -181,15 +197,16 @@ document.addEventListener('click', function (ev) {
   var a = ev.target.closest('a[data-role]'); if (a) S.signupRole = a.dataset.role === 'tasker' ? 'tasker' : 'user';
 });
 
-function keepStForm() { return { n: val('st-name'), p: val('st-phone'), l: val('st-loc'), b: val('st-bio') }; }
-function restoreStForm(y) { function s(id, v) { var e = document.getElementById(id); if (e && v != null) e.value = v; } s('st-name', y.n); s('st-phone', y.p); s('st-loc', y.l); s('st-bio', y.b); }
+function keepStForm() { return { n: val('st-name'), p: val('st-phone'), l: val('st-loc'), s: val('st-state'), c: val('st-city'), b: val('st-bio') }; }
+function restoreStForm(y) { function s(id, v) { var e = document.getElementById(id); if (e && v != null) e.value = v; } s('st-name', y.n); s('st-phone', y.p); s('st-loc', y.l); s('st-state', y.s); s('st-city', y.c); s('st-bio', y.b); }
 
 function rerenderList() {
   var el = document.getElementById('res');
   if (!el) { render(true); return; }
   var pub = !S.session;
   el.innerHTML = resHTML(pub);
-  document.querySelectorAll('.chipb').forEach(function (b) { b.classList.toggle('on', b.dataset.chip === S.cat); });
+  document.querySelectorAll('.chipb').forEach(function (b) { if (b.dataset.qf) b.classList.toggle('on', !!S.qf[b.dataset.qf]); else b.classList.toggle('on', b.dataset.chip === S.cat); });
+  var rm = document.getElementById('res-meta'); if (rm) rm.innerHTML = resMeta();
 }
 
 /* ---------- submits ---------- */
@@ -210,14 +227,16 @@ document.addEventListener('submit', function (ev) {
 });
 
 async function doSignup() {
-  var name = val('su-name'), email = val('su-email'), phone = val('su-phone'), pass = document.getElementById('su-pass').value;
+  var name = val('su-name'), email = val('su-email'), phone = val('su-phone'), pass = document.getElementById('su-pass').value, st = val('su-state'), city = val('su-city');
   if (name.length < 2) return setErr('su-err', 'Enter your full name.');
   if (!EMAIL_RE.test(email)) return setErr('su-err', 'Enter a valid email address.');
   if (phone.replace(/\D/g, '').length < 7) return setErr('su-err', 'Enter a valid phone number.');
+  if (S.signupRole === 'tasker' && !st) return setErr('su-err', 'Choose your state.');
+  if (S.signupRole === 'tasker' && city.length < 2) return setErr('su-err', 'Enter your city or town.');
   if (pass.length < 8) return setErr('su-err', 'Password must be at least 8 characters.');
   setErr('su-err', ''); busy('su-btn', true, 'Creating account...');
   try {
-    var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { full_name: name, role: S.signupRole, phone: phone }, emailRedirectTo: location.origin + location.pathname } });
+    var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { full_name: name, role: S.signupRole, phone: phone, state: st || null, city: city || null }, emailRedirectTo: location.origin + location.pathname } });
     if (r.error) throw r.error;
     if (r.data && r.data.user && r.data.user.identities && r.data.user.identities.length === 0) { busy('su-btn', false); return setErr('su-err', 'An account with this email already exists. Try logging in.'); }
     if (!r.data.session) { S.notice = 'confirm'; S.noticeEmail = email; render(true); }
@@ -228,19 +247,21 @@ async function doLogin() {
   var email = val('li-email'), pass = document.getElementById('li-pass').value;
   if (!EMAIL_RE.test(email)) return setErr('li-err', 'Enter a valid email address.');
   if (!pass) return setErr('li-err', 'Enter your password.');
-  setErr('li-err', ''); busy('li-btn', true, 'Logging in...');
+  S.banMsg = ''; setErr('li-err', ''); busy('li-btn', true, 'Logging in...');
   try { var r = await sb.auth.signInWithPassword({ email: email, password: pass }); if (r.error) throw r.error; }
   catch (e) { busy('li-btn', false); setErr('li-err', /confirm/i.test(msg(e)) ? 'Please confirm your email first. Check your inbox.' : msg(e)); }
 }
 async function doPostTask() {
-  var name = val('pt-name'), budget = +val('pt-budget'), cat = val('pt-cat'), dueRaw = val('pt-due'), loc = val('pt-loc'), desc = val('pt-desc');
+  var name = val('pt-name'), budget = +val('pt-budget'), cat = val('pt-cat'), dueRaw = val('pt-due'), loc = val('pt-loc'), desc = val('pt-desc'), st = val('pt-state'), city = val('pt-city');
   if (name.length < 4) return setErr('pt-err', 'Give your task a short name.');
   if (!(budget >= 100)) return setErr('pt-err', 'Enter a budget of at least \u20A6100.');
   if (!cat) return setErr('pt-err', 'Choose a category.');
   if (!dueRaw) return setErr('pt-err', 'Choose the deadline date and time.');
   var dueD = new Date(dueRaw);
   if (isNaN(dueD.getTime()) || dueD.getTime() < Date.now() + 5 * 60000) return setErr('pt-err', 'The deadline must be in the future.');
-  if (!loc) return setErr('pt-err', 'Enter the location.');
+  if (!st) return setErr('pt-err', 'Choose the state.');
+  if (city.length < 2) return setErr('pt-err', 'Enter the city or town.');
+  if (!loc) return setErr('pt-err', 'Enter the address or landmark.');
   if (desc.length < 10) return setErr('pt-err', 'Describe what you need in a sentence or two.');
   var reqs = (document.getElementById('pt-req').value || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
   if (reqs.length > 10) return setErr('pt-err', 'Please keep to 10 requirements or fewer.');
@@ -253,7 +274,7 @@ async function doPostTask() {
   try {
     var url = null; if (file) url = await uploadFile('task-media', file);
     var hrs = (dueD.getTime() - Date.now()) / 36e5;
-    await qq(sb.from('tasks').insert({ customer_id: uid(), title: name, description: desc, category: cat, budget: budget, location: loc, due_at: dueD.toISOString(), image_url: url, priority: hrs <= 24 ? 'High' : hrs <= 72 ? 'Medium' : 'Low', requirements: reqs, milestones: ms, tags: [cat] }));
+    await qq(sb.from('tasks').insert({ customer_id: uid(), title: name, description: desc, category: cat, budget: budget, location: loc, state: st, city: city, due_at: dueD.toISOString(), image_url: url, priority: hrs <= 24 ? 'High' : hrs <= 72 ? 'Medium' : 'Low', requirements: reqs, milestones: ms, tags: [cat] }));
     toast('Task posted! Taskers can now accept it.');
     await loadMyTasks(); S.myFilter = 'all'; go('my-tasks');
   } catch (e) { busy('pt-btn', false); setErr('pt-err', msg(e)); }
@@ -304,7 +325,8 @@ async function doSaveProfile() {
   var name = val('st-name'); if (name.length < 2) return setErr('st-err', 'Enter your full name.');
   setErr('st-err', ''); busy('st-btn', true, 'Saving...');
   try {
-    var upd = { full_name: name, location: val('st-loc') || null };
+    var upd = { full_name: name, location: val('st-loc') || null, state: val('st-state') || null, city: val('st-city') || null };
+    if (S.role === 'tasker' && !upd.state) throw new Error('Choose your default state.');
     if (S.role === 'tasker') { upd.bio = val('st-bio') || null; upd.skills = S.me.skills || []; }
     var photo = (document.getElementById('st-photo').files || [])[0];
     if (photo) upd.avatar_url = await uploadFile('avatars', photo);
@@ -356,6 +378,7 @@ document.addEventListener('input', function (ev) {
 document.addEventListener('change', function (ev) {
   var t = ev.target;
   if (t.id === 'list-sort') { S.sort = t.value; rerenderList(); }
+  else if (t.id === 'list-state') { S.scope = t.value; rerenderList(); }
   else if (t.id === 'pt-file') {
     var f = t.files[0], l = document.getElementById('pt-file-l');
     if (f && f.size > 5 * 1024 * 1024) { t.value = ''; if (l) l.textContent = 'Click to upload or drag and drop'; setErr('pt-err', 'That file is over 5MB.'); }
@@ -386,3 +409,11 @@ document.addEventListener('keydown', function (ev) {
 });
 
 boot();
+
+/* grace-period countdown */
+setInterval(function () {
+  var el = document.getElementById('grace-left'); if (!el) return;
+  var ms = +el.dataset.until - Date.now();
+  if (ms <= 0) { render(true); return; }
+  el.textContent = fmtLeft(ms);
+}, 1000);

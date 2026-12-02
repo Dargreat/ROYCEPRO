@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Royce Admin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230A55E8'/%3E%3Cpath d='M10 8h8a5 5 0 010 10h-8zM15 18l7 6' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--bg:#F4F6FA;--card:#fff;--fg:#0F1729;--mut:#5B6475;--line:#E2E6EE;--brand:#0A55E8;--brand-fg:#fff;--ok:#0E8A4F;--okbg:#E3F6EC;--warn:#B45309;--warnbg:#FEF3C7;--bad:#C62828;--badbg:#FDE8E8;--soft:#EEF2FA}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0B1020;--card:#131A2E;--fg:#E8ECF6;--mut:#98A2B8;--line:#222C46;--brand:#5B8CFF;--brand-fg:#06112B;--ok:#4ADE80;--okbg:#10291C;--warn:#FBBF24;--warnbg:#2E2410;--bad:#F87171;--badbg:#2F1515;--soft:#18213A;color-scheme:dark}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3,h4{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--brand)}
+.wrap{max-width:1180px;margin:0 auto;padding-block:16px 60px}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:6px 14px}
+.bar .lg{font-weight:800;font-size:19px;display:flex;align-items:center;gap:8px}
+.bar .lg i{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--brand);color:var(--brand-fg);font-style:normal;font-size:15px}
+.bar .sp{flex:1}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{border:0;background:none;padding:10px 14px;font-weight:600;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}
+.tabs button.on{color:var(--fg);border-color:var(--brand)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.card+.card{margin-top:14px}.grid>.card{margin-top:0}.grid+.card,.card+.grid{margin-top:14px}
+.card h3{font-size:16px;margin-bottom:10px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.stat b{display:block;font-size:26px;font-weight:800}
+.stat span{color:var(--mut);font-size:13px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer;min-height:38px}
+.btn:hover{background:var(--soft)}
+.btn.p{background:var(--brand);color:var(--brand-fg);border-color:var(--brand)}
+.btn.d{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn.sm{padding:4px 10px;min-height:30px;font-size:13px}
+.btn[disabled]{opacity:.55;cursor:default}
+.in{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;min-height:38px;min-width:0;width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.row .in{flex:1 1 200px;width:auto}
+.tbl{width:100%;border-collapse:collapse}
+.tw{overflow-x:auto}
+.tbl th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl tr.c{cursor:pointer}
+.tbl tr.c:hover td{background:var(--soft)}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:var(--soft);color:var(--mut);white-space:nowrap}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.bad{background:var(--badbg);color:var(--bad)}.pill.br{background:var(--brand);color:var(--brand-fg)}
+.mut{color:var(--mut)}
+.sm{font-size:13px}
+.kv{display:grid;grid-template-columns:130px minmax(0,1fr);gap:6px 12px;font-size:13.5px}
+.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere}
+.ev{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ev:last-child{border:0}
+.ev img{width:120px;height:90px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+.ev .tx{flex:1;min-width:0;overflow-wrap:anywhere}
+.arch{opacity:.6}
+.msgs{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto;padding:4px}
+.m{max-width:80%;padding:8px 12px;border-radius:12px;background:var(--soft);overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:var(--brand);color:var(--brand-fg)}
+.m small{display:block;opacity:.75;font-size:11px;margin-top:2px}
+.err{color:var(--bad);min-height:1.2em;font-size:13px}
+.login{max-width:380px;margin:12vh auto 0}
+.login .in{margin-bottom:10px}
+.back{border:0;background:none;color:var(--brand);font-weight:700;padding:0 0 10px;cursor:pointer}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.85);display:grid;place-items:center;z-index:50;padding:16px}
+.lb img{max-width:100%;max-height:100%;border-radius:8px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.note{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13px}
+.empty{color:var(--mut);padding:18px 4px;text-align:center}
+@media(max-width:560px){.kv{grid-template-columns:1fr}.kv dt{margin-top:6px}.ev{flex-direction:column}.ev img{width:100%;height:auto;max-height:240px}.m{max-width:92%}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="empty">Loading...</p></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/config.js"></script>
+<script>
+(function () {
+'use strict';
+var C = window.ROYCE_CONFIG || {};
+var sb = window.supabase.createClient(C.url, C.key, { auth: { storageKey: 'royce-admin-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' } });
+var app = document.getElementById('app');
+var A = { user: null, ok: false, tab: 'overview', pid: null, cache: {}, uq: '', ur: 'all', ub: 'all', ts: 'all', tq: '', loginErr: '', mode: 'in', info: '' };
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function money(n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); }
+function dt(s) { return s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'; }
+function msg(e) { return (e && (e.message || e.error_description)) || 'Something went wrong'; }
+function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
+var STATUS = { open: ['Open', ''], in_progress: ['In progress', 'br'], awaiting_confirmation: ['Awaiting confirmation', 'warn'], completed: ['Completed', 'ok'], cancelled: ['Cancelled', 'bad'] };
+function pill(t, c) { return '<span class="pill ' + (c || '') + '">' + esc(t) + '</span>'; }
+function stPill(s) { var x = STATUS[s] || [s, '']; return pill(x[0], x[1]); }
+function nm(id) { var p = A.cache[id]; return p ? (p.full_name || 'Unnamed') : 'Unknown'; }
+function link(id) { return id ? '<a href="#users/' + id + '">' + esc(nm(id)) + '</a>' : '-'; }
+
+async function profiles(ids) {
+  ids = ids.filter(function (x, i, a) { return x && a.indexOf(x) === i && !A.cache[x]; });
+  for (var i = 0; i < ids.length; i += 100) {
+    var rows = await q(sb.from('profiles').select('id,full_name,role,location,state,city,strikes,banned,avatar_url,created_at').in('id', ids.slice(i, i + 100)));
+    rows.forEach(function (p) { A.cache[p.id] = p; });
+  }
+}
+
+/* ---------- auth ---------- */
+async function checkAdmin() {
+  var r = await sb.auth.getSession();
+  A.user = r.data && r.data.session ? r.data.session.user : null;
+  A.ok = false;
+  if (A.user) {
+    var x = await sb.rpc('is_admin');
+    A.ok = !x.error && x.data === true;
+  }
+}
+function loginView() {
+  var up = A.mode === 'up';
+  app.innerHTML = '<form class="card login" id="lf"><h1 style="font-size:22px;margin-bottom:4px">Royce Admin</h1><p class="mut sm" style="margin:0 0 14px">' + (up ? 'Create your admin account.' : 'Authorised staff only.') + '</p><input class="in" id="em" type="email" placeholder="Email" autocomplete="username"><input class="in" id="pw" type="password" placeholder="Password' + (up ? ' (8+ characters)' : '') + '" autocomplete="' + (up ? 'new-password' : 'current-password') + '">' + (up ? '<input class="in" id="pw2" type="password" placeholder="Repeat password" autocomplete="new-password">' : '') + '<p class="err" id="le">' + esc(A.loginErr) + '</p>' + (A.info ? '<p class="sm" style="color:var(--ok)">' + esc(A.info) + '</p>' : '') + '<button class="btn p" style="width:100%" id="lb">' + (up ? 'Create account' : 'Sign in') + '</button><p class="sm mut" style="text-align:center;margin:12px 0 0"><button type="button" class="back" id="tg" style="padding:0">' + (up ? 'I already have an account' : 'Create an admin account') + '</button></p></form>';
+  document.getElementById('tg').onclick = function () { A.mode = up ? 'in' : 'up'; A.loginErr = ''; A.info = ''; loginView(); };
+  document.getElementById('lf').onsubmit = async function (e) {
+    e.preventDefault();
+    var em = document.getElementById('em').value.trim(), pw = document.getElementById('pw').value, b = document.getElementById('lb'), le = document.getElementById('le');
+    if (!em || !pw) { le.textContent = 'Enter your email and password.'; return; }
+    if (up) { if (pw.length < 8) { le.textContent = 'Use at least 8 characters.'; return; } if (pw !== document.getElementById('pw2').value) { le.textContent = 'The passwords do not match.'; return; } }
+    b.disabled = true; b.textContent = 'Please wait...'; le.textContent = '';
+    var r = up ? await sb.auth.signUp({ email: em, password: pw, options: { data: { full_name: 'Admin', role: 'user' }, emailRedirectTo: location.origin + '/admin' } }) : await sb.auth.signInWithPassword({ email: em, password: pw });
+    if (r.error) { b.disabled = false; b.textContent = up ? 'Create account' : 'Sign in'; le.textContent = r.error.message; return; }
+    try { if (up) localStorage.setItem('royce-admin-signup', em.toLowerCase()); } catch (x) {}
+    if (up && !(r.data && r.data.session)) { A.mode = 'in'; A.loginErr = ''; A.info = 'Check your email to confirm your account, then sign in here.'; return loginView(); }
+    A.loginErr = ''; A.info = ''; await checkAdmin();
+    location.hash = '#overview'; route();
+  };
+}
+async function activateView() {
+  var mine = ''; try { mine = localStorage.getItem('royce-admin-signup') || ''; } catch (x) {}
+  if (mine && A.user && mine === (A.user.email || '').toLowerCase()) {
+    var o = await sb.rpc('admin_self_signup');
+    try { localStorage.removeItem('royce-admin-signup'); } catch (x) {}
+    if (o.data === true) { await checkAdmin(); if (A.ok) { location.hash = '#overview'; return route(); } }
+  }
+  app.innerHTML = '<form class="card login" id="af"><h1 style="font-size:22px;margin-bottom:4px">Activate admin access</h1><p class="mut sm" style="margin:0 0 14px">Signed in as ' + esc(A.user.email) + '. Admin signups are closed. Enter the invite code an existing admin gave you.</p><input class="in" id="code" placeholder="Invite code" autocomplete="off" autocapitalize="characters"><p class="err" id="ae"></p><button class="btn p" style="width:100%" id="ab">Activate</button><p style="text-align:center;margin:12px 0 0"><button type="button" class="back" id="so" style="padding:0">Sign out</button></p></form>';
+  document.getElementById('so').onclick = async function () { await sb.auth.signOut(); A.user = null; A.ok = false; A.mode = 'in'; loginView(); };
+  document.getElementById('af').onsubmit = async function (e) {
+    e.preventDefault();
+    var c = document.getElementById('code').value.trim(), ae = document.getElementById('ae'), b = document.getElementById('ab');
+    b.disabled = true; ae.textContent = '';
+    var r = c ? await sb.rpc('admin_redeem_invite', { p_code: c }) : await sb.rpc('admin_claim_first');
+    b.disabled = false;
+    if (r.error || r.data !== true) { ae.textContent = c ? 'That code is wrong, already used or expired.' : 'Enter the invite code.'; return; }
+    await checkAdmin(); location.hash = '#overview'; route();
+  };
+}
+
+/* ---------- shell ---------- */
+var TABS = [['overview', 'Overview'], ['users', 'Users'], ['tasks', 'Tasks'], ['messages', 'Messages'], ['reports', 'Reports & support'], ['audit', 'Audit log'], ['admins', 'Admins']];
+function shell(inner) {
+  app.innerHTML = '<div class="bar"><div class="lg"><i>R</i>Royce Admin</div><div class="sp"></div><span class="mut sm">' + esc(A.user.email) + '</span><button class="btn sm" id="out">Sign out</button></div><nav class="tabs">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (A.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</nav><div id="pg">' + inner + '</div>';
+  document.getElementById('out').onclick = async function () { await sb.auth.signOut(); A.user = null; A.ok = false; location.hash = ''; loginView(); };
+  app.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { location.hash = '#' + b.dataset.tab; }; });
+}
+function pg(h) { var e = document.getElementById('pg'); if (e) e.innerHTML = h; }
+function fail(e) { pg('<div class="card"><p class="err">' + esc(msg(e)) + '</p></div>'); }
+
+async function route() {
+  if (!A.user) return loginView();
+  if (!A.ok) return activateView();
+  var h = (location.hash || '#overview').slice(1).split('/');
+  A.tab = TABS.some(function (t) { return t[0] === h[0]; }) ? h[0] : 'overview'; A.pid = h[1] || null;
+  shell('<p class="empty">Loading...</p>');
+  try {
+    if (A.tab === 'overview') await vOverview();
+    else if (A.tab === 'users') A.pid ? await vUser(A.pid) : await vUsers();
+    else if (A.tab === 'tasks') A.pid ? await vTask(A.pid) : await vTasks();
+    else if (A.tab === 'messages') await vMessages(A.pid);
+    else if (A.tab === 'reports') await vReports();
+    else if (A.tab === 'admins') await vAdmins();
+    else await vAudit();
+  } catch (e) { console.error(e); fail(e); }
+}
+
+function count(t, f) { var x = sb.from(t).select('*', { count: 'exact', head: true }); return (f ? f(x) : x).then(function (r) { return r.count || 0; }); }
+
+/* ---------- overview ---------- */
+async function vOverview() {
+  var r = await Promise.all([count('profiles'), count('profiles', function (x) { return x.eq('role', 'tasker'); }), count('profiles', function (x) { return x.eq('banned', true); }), count('tasks'), count('tasks', function (x) { return x.eq('status', 'open'); }), count('tasks', function (x) { return x.eq('status', 'in_progress'); }), count('tasks', function (x) { return x.eq('status', 'awaiting_confirmation'); }), count('tasks', function (x) { return x.eq('status', 'completed'); }), count('reports'), count('support_tickets')]);
+  var lbl = [['Users', r[0]], ['Taskers', r[1]], ['Banned', r[2]], ['All tasks', r[3]], ['Open', r[4]], ['In progress', r[5]], ['Awaiting confirmation', r[6]], ['Completed', r[7]], ['Reports', r[8]], ['Support tickets', r[9]]];
+  var late = await q(sb.from('tasks').select('id,title,due_at,tasker_id,status').in('status', ['in_progress', 'awaiting_confirmation']).lt('due_at', new Date().toISOString()).order('due_at').limit(20));
+  await profiles(late.map(function (t) { return t.tasker_id; }));
+  pg('<div class="grid g4">' + lbl.map(function (x) { return '<div class="card stat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div><div class="card"><h3>Overdue tasks (past deadline, not completed)</h3>' + (late.length ? '<div class="tw"><table class="tbl"><tr><th>Task</th><th>Tasker</th><th>Deadline</th><th>Status</th></tr>' + late.map(function (t) { return '<tr class="c" data-t="' + t.id + '"><td>' + esc(t.title) + '</td><td>' + esc(nm(t.tasker_id)) + '</td><td>' + dt(t.due_at) + '</td><td>' + stPill(t.status) + '</td></tr>'; }).join('') + '</table></div>' : '<p class="empty">Nothing overdue.</p>') + '</div>');
+  document.querySelectorAll('[data-t]').forEach(function (r) { r.onclick = function () { location.hash = '#tasks/' + r.dataset.t; }; });
+}
+
+/* ---------- users ---------- */
+async function vUsers() {
+  pg('<div class="row"><input class="in" id="uq" placeholder="Search by name or location" value="' + esc(A.uq) + '"><select class="in" id="ur" style="flex:0 1 150px"><option value="all">All roles</option><option value="user">Customers</option><option value="tasker">Taskers</option></select><select class="in" id="ub" style="flex:0 1 160px"><option value="all">All accounts</option><option value="banned">Banned only</option><option value="strikes">Has strikes</option></select></div><div class="card"><div class="tw" id="ul"></div></div>');
+  document.getElementById('ur').value = A.ur; document.getElementById('ub').value = A.ub;
+  var load = async function () {
+    A.uq = document.getElementById('uq').value.trim(); A.ur = document.getElementById('ur').value; A.ub = document.getElementById('ub').value;
+    var x = sb.from('profiles').select('id,full_name,role,location,state,city,strikes,banned,created_at,completed_count,rating_avg').order('created_at', { ascending: false }).limit(200);
+    if (A.ur !== 'all') x = x.eq('role', A.ur);
+    if (A.ub === 'banned') x = x.eq('banned', true);
+    if (A.ub === 'strikes') x = x.gt('strikes', 0);
+    if (A.uq) x = x.or('full_name.ilike.%' + A.uq.replace(/[%,()]/g, '') + '%,location.ilike.%' + A.uq.replace(/[%,()]/g, '') + '%,city.ilike.%' + A.uq.replace(/[%,()]/g, '') + '%');
+    var rows = await q(x), el = document.getElementById('ul'); if (!el) return;
+    rows.forEach(function (p) { A.cache[p.id] = p; });
+    el.innerHTML = rows.length ? '<table class="tbl"><tr><th>Name</th><th>Role</th><th>Where</th><th>Done</th><th>Strikes</th><th>Status</th><th>Joined</th></tr>' + rows.map(function (p) { return '<tr class="c" data-u="' + p.id + '"><td><b>' + esc(p.full_name || 'Unnamed') + '</b></td><td>' + esc(p.role) + '</td><td>' + esc([p.city, p.state].filter(Boolean).join(', ') || p.location || '-') + '</td><td>' + (p.completed_count || 0) + '</td><td>' + (p.strikes || 0) + '</td><td>' + (p.banned ? pill('Banned', 'bad') : pill('Active', 'ok')) + '</td><td>' + dt(p.created_at) + '</td></tr>'; }).join('') + '</table>' : '<p class="empty">No users found.</p>';
+    el.querySelectorAll('[data-u]').forEach(function (r) { r.onclick = function () { location.hash = '#users/' + r.dataset.u; }; });
+  };
+  var tm; document.getElementById('uq').oninput = function () { clearTimeout(tm); tm = setTimeout(function () { load().catch(fail); }, 300); };
+  document.getElementById('ur').onchange = document.getElementById('ub').onchange = function () { load().catch(fail); };
+  await load();
+}
+async function vUser(id) {
+  var r = await Promise.all([q(sb.from('profiles').select('*').eq('id', id).maybeSingle()), q(sb.from('profile_private').select('email,phone,payout_account').eq('id', id).maybeSingle()), q(sb.from('tasks').select('id,title,status,budget,due_at,customer_id,tasker_id,created_at').or('customer_id.eq.' + id + ',tasker_id.eq.' + id).order('created_at', { ascending: false }).limit(100)), q(sb.from('reports').select('id,reason,task_id,created_at').eq('reporter_id', id).limit(20))]);
+  var p = r[0], pv = r[1] || {}, tasks = r[2];
+  if (!p) return pg('<button class="back" data-back>&larr; Users</button><div class="card"><p class="empty">User not found.</p></div>'), bindBack('#users');
+  A.cache[p.id] = p;
+  var tk = tasks.filter(function (t) { return t.tasker_id === id; }), cu = tasks.filter(function (t) { return t.customer_id === id; });
+  var late = tk.filter(function (t) { return t.status === 'cancelled' || t.status === 'open'; }).length;
+  pg('<button class="back" data-back>&larr; Users</button><div class="grid g2"><div class="card"><h3>' + esc(p.full_name || 'Unnamed') + ' ' + pill(p.role) + ' ' + (p.banned ? pill('Banned', 'bad') : pill('Active', 'ok')) + '</h3><dl class="kv"><dt>Email</dt><dd>' + esc(pv.email || '-') + '</dd><dt>Phone</dt><dd>' + esc(pv.phone || '-') + '</dd><dt>Location</dt><dd>' + esc([p.city, p.state].filter(Boolean).join(', ') || '-') + (p.location ? ' (' + esc(p.location) + ')' : '') + '</dd><dt>Joined</dt><dd>' + dt(p.created_at) + '</dd><dt>Rating</dt><dd>' + Number(p.rating_avg || 0).toFixed(1) + ' (' + (p.review_count || 0) + ' reviews)</dd><dt>Completed</dt><dd>' + (p.completed_count || 0) + '</dd><dt>Strikes</dt><dd><b>' + (p.strikes || 0) + ' of 3</b></dd>' + (p.banned ? '<dt>Ban reason</dt><dd>' + esc(p.banned_reason || '-') + '<br><span class="mut">' + dt(p.banned_at) + '</span></dd>' : '') + '<dt>Payout account</dt><dd>' + esc(pv.payout_account || '-') + '</dd><dt>User ID</dt><dd class="mut sm">' + esc(p.id) + '</dd></dl></div>' +
+    '<div class="card"><h3>Actions</h3><p class="mut sm" style="margin-top:0">Every action is recorded in the audit log and the user is notified.</p><textarea class="in" id="reason" rows="3" maxlength="300" placeholder="Reason (required)"></textarea><p class="err" id="ae"></p><div class="acts"><button class="btn" id="b-strike">Add strike</button>' + (p.banned ? '<button class="btn p" id="b-unban">Unban account</button>' : '<button class="btn d" id="b-ban">Ban account</button>') + '<button class="btn" id="b-msgs">View their messages</button></div></div></div>' +
+    '<div class="card"><h3>Tasks as tasker (' + tk.length + ')</h3>' + taskTable(tk) + '</div><div class="card"><h3>Tasks as customer (' + cu.length + ')</h3>' + taskTable(cu) + '</div>');
+  bindBack('#users'); bindTaskRows();
+  var act = async function (fn, ok) {
+    var rs = document.getElementById('reason').value.trim(), ae = document.getElementById('ae');
+    if (rs.length < 3) { ae.textContent = 'Type a reason first.'; return; }
+    ae.textContent = '';
+    if (!confirmTwice(ok)) return;
+    try { await q(fn(rs)); route(); } catch (e) { ae.textContent = msg(e); }
+  };
+  var bs = document.getElementById('b-strike'), bb = document.getElementById('b-ban'), bu = document.getElementById('b-unban');
+  bs.onclick = function () { act(function (rs) { return sb.rpc('admin_add_strike', { p_user: id, p_reason: rs }); }, bs); };
+  if (bb) bb.onclick = function () { act(function (rs) { return sb.rpc('admin_set_ban', { p_user: id, p_banned: true, p_reason: rs }); }, bb); };
+  if (bu) bu.onclick = function () { act(function (rs) { return sb.rpc('admin_set_ban', { p_user: id, p_banned: false, p_reason: rs }); }, bu); };
+  document.getElementById('b-msgs').onclick = function () { location.hash = '#messages/u-' + id; };
+}
+/* two-step inline confirm: first click arms the button, second click runs */
+function confirmTwice(btn) {
+  if (btn.dataset.armed) { return true; }
+  btn.dataset.armed = '1'; btn.dataset.l = btn.textContent; btn.textContent = 'Click again to confirm';
+  setTimeout(function () { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.l; } }, 5000);
+  return false;
+}
+function bindBack(h) { var b = document.querySelector('[data-back]'); if (b) b.onclick = function () { location.hash = h; }; }
+function taskTable(ts) {
+  if (!ts.length) return '<p class="empty">None.</p>';
+  return '<div class="tw"><table class="tbl"><tr><th>Task</th><th>Status</th><th>Budget</th><th>Deadline</th></tr>' + ts.map(function (t) { return '<tr class="c" data-t="' + t.id + '"><td>' + esc(t.title) + '</td><td>' + stPill(t.status) + '</td><td>' + money(t.budget) + '</td><td>' + dt(t.due_at) + '</td></tr>'; }).join('') + '</table></div>';
+}
+function bindTaskRows() { document.querySelectorAll('[data-t]').forEach(function (r) { r.onclick = function () { location.hash = '#tasks/' + r.dataset.t; }; }); }
+
+/* ---------- tasks ---------- */
+async function vTasks() {
+  pg('<div class="row"><input class="in" id="tq" placeholder="Search task title or place" value="' + esc(A.tq) + '"><select class="in" id="ts" style="flex:0 1 220px"><option value="all">All statuses</option>' + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '">' + STATUS[k][0] + '</option>'; }).join('') + '<option value="overdue">Overdue</option></select></div><div class="card"><div class="tw" id="tl"></div></div>');
+  document.getElementById('ts').value = A.ts;
+  var load = async function () {
+    A.tq = document.getElementById('tq').value.trim(); A.ts = document.getElementById('ts').value;
+    var x = sb.from('tasks').select('id,title,status,budget,due_at,state,city,customer_id,tasker_id,created_at,accepted_at').order('created_at', { ascending: false }).limit(200);
+    if (A.ts === 'overdue') x = x.in('status', ['in_progress', 'awaiting_confirmation']).lt('due_at', new Date().toISOString());
+    else if (A.ts !== 'all') x = x.eq('status', A.ts);
+    var s = A.tq.replace(/[%,()]/g, ''); if (s) x = x.or('title.ilike.%' + s + '%,location.ilike.%' + s + '%,city.ilike.%' + s + '%');
+    var rows = await q(x), el = document.getElementById('tl'); if (!el) return;
+    await profiles(rows.reduce(function (a, t) { return a.concat([t.customer_id, t.tasker_id]); }, []));
+    el.innerHTML = rows.length ? '<table class="tbl"><tr><th>Task</th><th>Status</th><th>Customer</th><th>Tasker</th><th>Budget</th><th>Where</th><th>Deadline</th></tr>' + rows.map(function (t) { var od = (t.status === 'in_progress' || t.status === 'awaiting_confirmation') && new Date(t.due_at) < new Date(); return '<tr class="c" data-t="' + t.id + '"><td><b>' + esc(t.title) + '</b></td><td>' + stPill(t.status) + (od ? ' ' + pill('Overdue', 'bad') : '') + '</td><td>' + esc(nm(t.customer_id)) + '</td><td>' + (t.tasker_id ? esc(nm(t.tasker_id)) : '-') + '</td><td>' + money(t.budget) + '</td><td>' + esc([t.city, t.state].filter(Boolean).join(', ') || '-') + '</td><td>' + dt(t.due_at) + '</td></tr>'; }).join('') + '</table>' : '<p class="empty">No tasks found.</p>';
+    bindTaskRows();
+  };
+  var tm; document.getElementById('tq').oninput = function () { clearTimeout(tm); tm = setTimeout(function () { load().catch(fail); }, 300); };
+  document.getElementById('ts').onchange = function () { load().catch(fail); };
+  await load();
+}
+function thread(ms) {
+  if (!ms.length) return '<p class="empty">No messages.</p>';
+  return '<div class="msgs">' + ms.map(function (m) { return '<div class="m ' + (m.mine ? 'me' : '') + '"><b class="sm">' + esc(nm(m.sender_id)) + '</b><br>' + esc(m.body) + '<small>' + dt(m.created_at) + '</small></div>'; }).join('') + '</div>';
+}
+async function vTask(id) {
+  var r = await Promise.all([q(sb.from('tasks').select('*').eq('id', id).maybeSingle()), q(sb.from('progress_updates').select('*').eq('task_id', id).order('created_at')), q(sb.from('task_events').select('*').eq('task_id', id).order('created_at')), q(sb.from('conversations').select('id,customer_id,tasker_id,created_at').eq('task_id', id)), q(sb.from('reviews').select('*').eq('task_id', id)), q(sb.from('reports').select('*').eq('task_id', id))]);
+  var t = r[0], ups = r[1], evs = r[2], convs = r[3], revs = r[4], reps = r[5];
+  if (!t) { pg('<button class="back" data-back>&larr; Tasks</button><div class="card"><p class="empty">Task not found.</p></div>'); return bindBack('#tasks'); }
+  var msgs = convs.length ? await q(sb.from('messages').select('id,conversation_id,sender_id,body,created_at').in('conversation_id', convs.map(function (c) { return c.id; })).order('created_at').limit(500)) : [];
+  await profiles([t.customer_id, t.tasker_id].concat(ups.map(function (u) { return u.author_id; }), evs.map(function (e) { return e.actor_id; }), msgs.map(function (m) { return m.sender_id; }), revs.map(function (x) { return x.reviewer_id; }), reps.map(function (x) { return x.reporter_id; })));
+  var cp = await q(sb.from('profile_private').select('id,email,phone').in('id', [t.customer_id, t.tasker_id].filter(Boolean)));
+  function contact(uid) { var c = cp.filter(function (x) { return x.id === uid; })[0] || {}; return esc(c.email || '-') + ' / ' + esc(c.phone || '-'); }
+  var ms = t.milestones || [], active = ups.filter(function (u) { return !u.archived; });
+  var msHTML = ms.length ? ms.map(function (name, i) { var u = active.filter(function (x) { return x.kind === 'milestone' && x.milestone === i; })[0]; return '<div class="ev"><div class="tx"><b>' + (i + 1) + '. ' + esc(name) + '</b> ' + (u ? pill('Evidence posted', 'ok') : pill('Not reached', '')) + (u ? '<div class="sm mut">' + dt(u.created_at) + '</div>' + (u.note ? '<div>' + esc(u.note) + '</div>' : '') : '') + '</div>' + (u && u.image_url ? '<img src="' + esc(u.image_url) + '" data-zoom alt="Evidence">' : '') + '</div>'; }).join('') : '<p class="empty">This task has no milestones.</p>';
+  var upHTML = ups.length ? ups.map(function (u) { return '<div class="ev ' + (u.archived ? 'arch' : '') + '"><div class="tx"><b>' + esc(u.kind === 'milestone' ? 'Milestone ' + ((u.milestone || 0) + 1) + (ms[u.milestone] ? ': ' + ms[u.milestone] : '') : u.kind) + '</b> ' + (u.archived ? pill('Archived (earlier tasker)', 'warn') : '') + '<div class="sm mut">' + esc(nm(u.author_id)) + ' &middot; ' + dt(u.created_at) + '</div>' + (u.note ? '<div>' + esc(u.note) + '</div>' : '') + '</div>' + (u.image_url ? '<img src="' + esc(u.image_url) + '" data-zoom alt="Evidence">' : '') + '</div>'; }).join('') : '<p class="empty">No updates yet.</p>';
+  var left = t.accepted_at ? new Date(t.accepted_at).getTime() + 30 * 6e4 - Date.now() : 0;
+  var live = t.status === 'in_progress' || t.status === 'awaiting_confirmation';
+  pg('<button class="back" data-back>&larr; Tasks</button><div class="card"><h3 style="font-size:19px">' + esc(t.title) + ' ' + stPill(t.status) + (live && new Date(t.due_at) < new Date() ? ' ' + pill('Overdue', 'bad') : '') + '</h3><div class="grid g2"><dl class="kv"><dt>Budget</dt><dd>' + money(t.budget) + '</dd><dt>Category</dt><dd>' + esc(t.category) + '</dd><dt>Where</dt><dd>' + esc([t.city, t.state].filter(Boolean).join(', ') || '-') + '<br>' + esc(t.location) + '</dd><dt>Deadline</dt><dd>' + dt(t.due_at) + '</dd><dt>Posted</dt><dd>' + dt(t.created_at) + '</dd><dt>Accepted</dt><dd>' + dt(t.accepted_at) + (t.status === 'in_progress' ? (left > 0 ? ' (still inside cancel window)' : ' (cancel window ended)') : '') + '</dd><dt>Completed</dt><dd>' + dt(t.completed_at) + '</dd><dt>Task ID</dt><dd class="mut sm">' + esc(t.id) + '</dd></dl><dl class="kv"><dt>Customer</dt><dd>' + link(t.customer_id) + '<br><span class="mut sm">' + contact(t.customer_id) + '</span></dd><dt>Tasker</dt><dd>' + (t.tasker_id ? link(t.tasker_id) + '<br><span class="mut sm">' + contact(t.tasker_id) + '</span>' + ((A.cache[t.tasker_id] || {}).strikes ? '<br>' + pill((A.cache[t.tasker_id].strikes) + ' strike(s)', 'warn') : '') : 'Nobody yet') + '</dd></dl></div><h4 style="margin:14px 0 4px">Description</h4><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(t.description) + '</p>' + ((t.requirements || []).length ? '<h4 style="margin:14px 0 4px">Requirements</h4><ul style="margin:0;padding-left:20px">' + t.requirements.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + (t.image_url ? '<h4 style="margin:14px 0 4px">Customer media</h4><img src="' + esc(t.image_url) + '" data-zoom alt="" style="max-width:260px;border-radius:10px;cursor:zoom-in">' : '') + '</div>' +
+    '<div class="card"><h3>Admin actions</h3><textarea class="in" id="note" rows="2" maxlength="300" placeholder="Note explaining the decision (required, shared in the audit log)"></textarea><p class="err" id="ae"></p><div class="acts">' + (t.status !== 'cancelled' && t.status !== 'completed' ? '<button class="btn d" data-a="cancel">Cancel task</button>' : '') + (live ? '<button class="btn" data-a="reopen">Send back to task list</button><button class="btn p" data-a="complete">Mark completed</button>' : '') + (live && t.tasker_id ? '<button class="btn d" data-a="default">Tasker defaulted (strike and reopen)</button>' : '') + (t.status === 'cancelled' ? '<button class="btn" data-a="reopen">Reopen task</button>' : '') + '</div></div>' +
+    '<div class="card"><h3>Milestones and evidence</h3>' + msHTML + '</div><div class="card"><h3>Full progress history (including archived)</h3>' + upHTML + '</div>' +
+    '<div class="card"><h3>Messages between the parties (' + msgs.length + ')</h3>' + (convs.length ? convs.map(function (c) { var cm = msgs.filter(function (m) { return m.conversation_id === c.id; }).map(function (m) { m.mine = m.sender_id === c.customer_id; return m; }); return '<p class="mut sm" style="margin:8px 0">' + esc(nm(c.customer_id)) + ' (customer) &harr; ' + esc(nm(c.tasker_id)) + ' (tasker)</p>' + thread(cm); }).join('') : '<p class="empty">No conversation yet.</p>') + '</div>' +
+    '<div class="grid g2"><div class="card"><h3>Reviews</h3>' + (revs.length ? revs.map(function (x) { return '<p style="margin:0 0 8px"><b>' + esc(nm(x.reviewer_id)) + '</b> gave ' + x.rating + '/5<br>' + esc(x.comment || '') + '</p>'; }).join('') : '<p class="empty">No reviews.</p>') + '</div><div class="card"><h3>Reports on this task</h3>' + (reps.length ? reps.map(function (x) { return '<p style="margin:0 0 8px"><b>' + esc(nm(x.reporter_id)) + '</b> &middot; ' + dt(x.created_at) + '<br>' + esc(x.reason) + '</p>'; }).join('') : '<p class="empty">No reports.</p>') + '</div></div>' +
+    '<div class="card"><h3>Timeline of events</h3>' + (evs.length ? evs.map(function (e) { return '<div class="ev"><div class="tx"><b>' + esc(e.kind) + '</b> <span class="mut sm">' + dt(e.created_at) + ' &middot; ' + esc(e.actor_id ? nm(e.actor_id) : 'system') + '</span>' + (e.note ? '<div>' + esc(e.note) + '</div>' : '') + '</div></div>'; }).join('') : '<p class="empty">No events recorded.</p>') + '</div>');
+  bindBack('#tasks'); zoomBind();
+  document.querySelectorAll('[data-a]').forEach(function (b) {
+    b.onclick = async function () {
+      var n = document.getElementById('note').value.trim(), ae = document.getElementById('ae');
+      if (n.length < 3) { ae.textContent = 'Write a note first.'; return; }
+      ae.textContent = ''; if (!confirmTwice(b)) return;
+      b.disabled = true;
+      try { await q(sb.rpc('admin_task_action', { p_task_id: id, p_action: b.dataset.a, p_note: n })); route(); }
+      catch (e) { b.disabled = false; ae.textContent = msg(e); }
+    };
+  });
+}
+function zoomBind() {
+  document.querySelectorAll('[data-zoom]').forEach(function (i) {
+    i.onclick = function () { var d = document.createElement('div'); d.className = 'lb'; d.innerHTML = '<img alt="" src="' + esc(i.src) + '">'; d.onclick = function () { d.remove(); }; document.body.appendChild(d); };
+  });
+}
+
+/* ---------- messages ---------- */
+async function vMessages(sel) {
+  var uf = sel && sel.indexOf('u-') === 0 ? sel.slice(2) : null, cid = uf ? null : sel;
+  var x = sb.from('conversations').select('id,task_id,customer_id,tasker_id,created_at').order('created_at', { ascending: false }).limit(200);
+  if (uf) x = x.or('customer_id.eq.' + uf + ',tasker_id.eq.' + uf);
+  var cs = await q(x);
+  var tasks = cs.length ? await q(sb.from('tasks').select('id,title').in('id', cs.map(function (c) { return c.task_id; }))) : [];
+  await profiles(cs.reduce(function (a, c) { return a.concat([c.customer_id, c.tasker_id]); }, []).concat(uf ? [uf] : []));
+  var title = function (id) { var t = tasks.filter(function (z) { return z.id === id; })[0]; return t ? t.title : 'Task'; };
+  var list = cs.length ? cs.map(function (c) { return '<tr class="c" data-c="' + c.id + '" ' + (c.id === cid ? 'style="background:var(--soft)"' : '') + '><td><b>' + esc(nm(c.customer_id)) + '</b> &harr; ' + esc(nm(c.tasker_id)) + '<div class="mut sm">' + esc(title(c.task_id)) + '</div></td></tr>'; }).join('') : '';
+  var open = '<p class="empty">Pick a conversation.</p>';
+  if (cid) {
+    var c = cs.filter(function (z) { return z.id === cid; })[0];
+    var ms = await q(sb.from('messages').select('id,sender_id,body,created_at').eq('conversation_id', cid).order('created_at').limit(1000));
+    await profiles(ms.map(function (m) { return m.sender_id; }));
+    if (c) { ms.forEach(function (m) { m.mine = m.sender_id === c.customer_id; }); open = '<p class="mut sm" style="margin:0 0 8px">' + esc(title(c.task_id)) + ' &middot; <a href="#tasks/' + c.task_id + '">open task</a></p>' + thread(ms); }
+  }
+  pg((uf ? '<button class="back" data-back>&larr; ' + esc(nm(uf)) + '</button>' : '') + '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))"><div class="card"><h3>' + (uf ? 'Conversations of ' + esc(nm(uf)) : 'All conversations') + ' (' + cs.length + ')</h3>' + (list ? '<table class="tbl">' + list + '</table>' : '<p class="empty">No conversations.</p>') + '</div><div class="card"><h3>Messages</h3>' + open + '</div></div>');
+  bindBack(uf ? '#users/' + uf : '#messages');
+  document.querySelectorAll('[data-c]').forEach(function (r) { r.onclick = function () { location.hash = '#messages/' + (uf ? '' : '') + r.dataset.c; }; });
+  var m = document.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight;
+}
+
+/* ---------- admins ---------- */
+async function vAdmins() {
+  var rows = await q(sb.from('admins').select('user_id,created_at').order('created_at'));
+  await profiles(rows.map(function (x) { return x.user_id; }));
+  var em = await q(sb.from('profile_private').select('id,email').in('id', rows.map(function (x) { return x.user_id; })));
+  pg('<div class="card"><h3>Admins (' + rows.length + ')</h3><div class="tw"><table class="tbl"><tr><th>Email</th><th>Since</th><th></th></tr>' + rows.map(function (x) { var e = em.filter(function (z) { return z.id === x.user_id; })[0] || {}; var me = x.user_id === A.user.id; return '<tr><td>' + esc(e.email || nm(x.user_id)) + (me ? ' ' + pill('You', 'br') : '') + '</td><td>' + dt(x.created_at) + '</td><td>' + (me ? '' : '<button class="btn sm d" data-rm="' + x.user_id + '">Remove</button>') + '</td></tr>'; }).join('') + '</table></div><p class="err" id="ae"></p></div><div class="card"><h3>Invite another admin</h3><p class="mut sm" style="margin-top:0">Only needed once open signup is closed. Create a one-time code (valid 7 days), send it privately; they sign in at /admin and enter it.</p><button class="btn p" id="inv">Create invite code</button><p id="code" style="font-size:22px;font-weight:800;letter-spacing:.08em;margin:12px 0 0;overflow-wrap:anywhere"></p></div>');
+  document.getElementById('inv').onclick = async function () {
+    try { var c = await q(sb.rpc('admin_create_invite')); document.getElementById('code').textContent = c; } catch (e) { document.getElementById('ae').textContent = msg(e); }
+  };
+  document.querySelectorAll('[data-rm]').forEach(function (b) {
+    b.onclick = async function () { if (!confirmTwice(b)) return; try { await q(sb.rpc('admin_remove', { p_user: b.dataset.rm })); route(); } catch (e) { document.getElementById('ae').textContent = msg(e); } };
+  });
+}
+
+/* ---------- reports + audit ---------- */
+async function vReports() {
+  var r = await Promise.all([q(sb.from('reports').select('*').order('created_at', { ascending: false }).limit(100)), q(sb.from('support_tickets').select('*').order('created_at', { ascending: false }).limit(100))]);
+  await profiles(r[0].map(function (x) { return x.reporter_id; }).concat(r[1].map(function (x) { return x.user_id; })));
+  pg('<div class="card"><h3>Task reports (' + r[0].length + ')</h3>' + (r[0].length ? '<div class="tw"><table class="tbl"><tr><th>When</th><th>Reporter</th><th>Reason</th><th></th></tr>' + r[0].map(function (x) { return '<tr><td>' + dt(x.created_at) + '</td><td>' + link(x.reporter_id) + '</td><td>' + esc(x.reason) + '</td><td><a href="#tasks/' + x.task_id + '">View task</a></td></tr>'; }).join('') + '</table></div>' : '<p class="empty">No reports.</p>') + '</div><div class="card"><h3>Support tickets (' + r[1].length + ')</h3>' + (r[1].length ? '<div class="tw"><table class="tbl"><tr><th>When</th><th>From</th><th>Topic</th><th>Message</th></tr>' + r[1].map(function (x) { return '<tr><td>' + dt(x.created_at) + '</td><td>' + esc(x.email) + (x.user_id ? '<br>' + link(x.user_id) : '') + '</td><td>' + esc(x.topic) + '</td><td style="overflow-wrap:anywhere;min-width:220px">' + esc(x.message) + '</td></tr>'; }).join('') + '</table></div>' : '<p class="empty">No tickets.</p>') + '</div>');
+}
+async function vAudit() {
+  var rows = await q(sb.from('admin_audit').select('*').order('created_at', { ascending: false }).limit(200));
+  await profiles(rows.map(function (x) { return x.admin_id; }));
+  pg('<div class="card"><h3>Admin audit log</h3>' + (rows.length ? '<div class="tw"><table class="tbl"><tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th><th>Note</th></tr>' + rows.map(function (x) { return '<tr><td>' + dt(x.created_at) + '</td><td>' + esc(nm(x.admin_id)) + '</td><td>' + esc(x.action) + '</td><td class="sm">' + esc(x.target_type) + (x.target_type === 'task' ? ' <a href="#tasks/' + esc(x.target_id) + '">open</a>' : x.target_type === 'user' ? ' <a href="#users/' + esc(x.target_id) + '">open</a>' : '') + '</td><td style="overflow-wrap:anywhere">' + esc(x.note) + '</td></tr>'; }).join('') + '</table></div>' : '<p class="empty">No admin actions yet.</p>') + '</div>');
+}
+
+window.addEventListener('hashchange', route);
+(async function () { try { await checkAdmin(); } catch (e) { console.error(e); } route(); })();
+})();
+</script>
+</body>
+</html>

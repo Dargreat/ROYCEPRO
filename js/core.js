@@ -14,6 +14,8 @@ var USER_R = ['dashboard','my-tasks','applications'];
 var TASKER_R = ['tasker','new-tasks','task-detail','progress','completed','reviews'];
 var CATS = [['Shopping & Pickups','bag'],['Home Assistance','home'],['Deliveries','truck'],['Cleaning','broom'],['Personal Assistance','user'],['Repairs & Maintenance','wrench']];
 var CAT_IMG = {'Shopping & Pickups':'t-groc','Home Assistance':'t-tools','Deliveries':'t-box','Cleaning':'t-clean','Personal Assistance':'t-doc','Repairs & Maintenance':'t-laptop'};
+var NG_STATES = ['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT Abuja','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'];
+var GRACE_MIN = 30;
 var STATUS = {open:'Open',in_progress:'In Progress',awaiting_confirmation:'Awaiting Confirmation',completed:'Completed',cancelled:'Cancelled'};
 var MILESTONES = ['picked_up','on_the_way','arriving'];
 
@@ -24,7 +26,7 @@ var S = {
   viewId: '', pickId: '', viewing: 0, filter: 'all', open: {},
   q: '', cat: 'All', sort: 'new', myFilter: 'all', setTab: 'profile', mOpen: false, convoId: '', nf: 'all', revF: 'all',
   ticket: '', delAsk: false, menu: false, signupRole: 'user', loading: false, notice: '', activeNav: 'home',
-  carry: false, openNext: false, board_loaded: false, reviewStars: 5
+  carry: false, openNext: false, board_loaded: false, reviewStars: 5, scope: '', qf: {}, relAsk: '', banMsg: ''
 };
 
 /* ---------- helpers ---------- */
@@ -82,7 +84,7 @@ function shapeTask(r) {
     img: (r.image_url && !isVideo(r.image_url)) ? r.image_url : (CAT_IMG[r.category] || 't-doc'), media: r.image_url || '', mss: r.milestones || [], cat: r.category, apps: r.applicant_count || 0, desc: r.description,
     reqs: r.requirements || [],
     tags: (r.tags && r.tags.length) ? r.tags : [r.category], pri: r.priority, urgent: r.priority === 'High',
-    customer_id: r.customer_id, tasker_id: r.tasker_id, created: r.created_at, dueAt: r.due_at
+    customer_id: r.customer_id, tasker_id: r.tasker_id, created: r.created_at, dueAt: r.due_at, state: r.state || '', city: r.city || '', acceptedAt: r.accepted_at || null
   };
 }
 function taskById(id) {
@@ -91,6 +93,7 @@ function taskById(id) {
   return null;
 }
 function market() { return S.board; }
+function place(t) { var x = [t.city, t.state].filter(Boolean).join(', '); return t.loc + (x ? ' (' + x + ')' : ''); }
 function unreadN() { return S.notifs.filter(function (n) { return !n.read; }).length; }
 function unreadM() { return S.convos.reduce(function (a, c) { return a + c.unread; }, 0); }
 
@@ -144,7 +147,7 @@ async function loadConvos() {
 async function loadChrome() { await Promise.all([loadNotifs(), loadConvos()]); }
 
 async function loadBoard() {
-  var rows = await qq(sb.from('tasks').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(100));
+  var rows = await qq(sb.from('tasks').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(300));
   var me = uid();
   S.board = rows.filter(function (r) { return r.customer_id !== me; }).map(shapeTask);
   S.board_loaded = true;
@@ -158,7 +161,7 @@ async function loadMyApps() {
   S.myApps = {}; rows.forEach(function (a) { S.myApps[a.task_id] = a.status; });
 }
 async function loadUpdates(taskId) {
-  var rows = await qq(sb.from('progress_updates').select('*').eq('task_id', taskId).order('created_at', { ascending: true }));
+  var rows = await qq(sb.from('progress_updates').select('*').eq('task_id', taskId).eq('archived', false).order('created_at', { ascending: true }));
   return rows.map(function (u) { return { id: u.id, kind: u.kind, text: u.note, img: u.image_url, ms: u.milestone, ago: ago(u.created_at), at: u.created_at }; });
 }
 async function loadTaskerHome() {
@@ -282,8 +285,14 @@ function updateChrome() {
 function homeRoute() { return S.role === 'tasker' ? 'tasker' : 'dashboard'; }
 async function afterSignIn() {
   try { await loadMe(); } catch (e) { console.error(e); toast('Could not load your profile: ' + msg(e)); S.loadErr = msg(e); }
+  if (S.me && S.me.banned) {
+    S.banMsg = 'Your account has been suspended.' + (S.me.banned_reason ? ' Reason: ' + S.me.banned_reason : '') + ' Contact support@royce.app if you think this is a mistake.';
+    try { await sb.auth.signOut(); } catch (e) {}
+    clearSession(); return false;
+  }
   try { await loadChrome(); } catch (e) { console.error(e); }
   startRealtime();
+  return true;
 }
 function clearSession() {
   stopRealtime();
