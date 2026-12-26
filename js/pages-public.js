@@ -22,7 +22,10 @@ function heroRoyce() {
   var bag = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 14h24l2 21H6z" fill="#E0A21A"/><path d="M14 14v-2a6 6 0 0 1 12 0v2" stroke="#B87A0A" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M14 23q6 6 12 0" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
   var car = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 18l3.2-8h15.6l3.2 8z" fill="#1F5BE0"/><rect x="4.5" y="17" width="31" height="14" rx="4" fill="#1F5BE0"/><path d="M13.6 16.4l2-4.4h8.8l2 4.4z" fill="#DDE8FF"/><circle cx="11" cy="24" r="2.3" fill="#fff"/><circle cx="29" cy="24" r="2.3" fill="#fff"/><rect x="8" y="29" width="6" height="6" rx="1.5" fill="#14307A"/><rect x="26" y="29" width="6" height="6" rx="1.5" fill="#14307A"/></svg>';
   var errand = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 14h24l2 21H6z" fill="#F36A1D"/><path d="M14 14v-2a6 6 0 0 1 12 0v2" stroke="#C94E0B" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M14.5 25l4 4 7.5-8" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  function feat(i, t, d) { if (t === 'Marketplace') return '<a class="rh-f" href="#shop" style="text-decoration:none;color:inherit"><span class="rh-fi">' + i + '</span><div><b>' + t + '</b><small>' + d + '</small></div></a>'; return '<div class="rh-f"><span class="rh-fi">' + i + '</span><div><b>' + t + '</b><small>' + d + '</small></div></div>'; }
+  function feat(i, t, d) {
+    var href = { 'Marketplace': '#shop', 'Ride': '#ride', 'Smart Errand': '#browse' }[t];
+    return '<a class="rh-f" href="' + href + '"><span class="rh-fi">' + i + '</span><div><b>' + t + '</b><small>' + d + '</small></div></a>';
+  }
   return '<section class="rh" aria-label="Royce Smart City"><div class="rh-main"><div class="rh-copy"><h1>Everything You Need,<br><span>One Platform.</span></h1><p class="rh-sub">Shop. Ride. Errands. All Connected.</p>' +
     '<div class="rh-feats">' + feat(bag, 'Marketplace', 'Shop from trusted<br>sellers') + feat(car, 'Ride', 'Book safe, affordable<br>rides in seconds') + feat(errand, 'Smart Errand', 'Get things done with<br>trusted agents') + '</div>' +
     '<div class="rh-dv"><i></i><b>Your <em>Digital</em> Community</b><i></i></div>' +
@@ -184,4 +187,23 @@ function privacy() {
 }
 function contact() {
   return pubPage('contact', '<div class="prose"><h1>Contact us</h1><p>Send us a message and we will reply by email within one working day.</p><div class="g3" style="margin:20px 0"><div class="cardx">' + ic('mail') + '<b style="display:block;margin-top:8px">Email</b><span class="muted">support@royce.app</span></div><div class="cardx">' + ic('phone') + '<b style="display:block;margin-top:8px">Phone</b><span class="muted">+234 800 000 0000</span></div><div class="cardx">' + ic('pin') + '<b style="display:block;margin-top:8px">Office</b><span class="muted">Lagos, Nigeria</span></div></div><div class="panel">' + (S.ticket ? ticketDone() : contactForm('ct-form')) + '</div></div>');
+}
+
+/* ---------- Royce Ride: coming soon ---------- */
+function ridePage() {
+  var carBig = '<svg viewBox="0 0 120 70" aria-hidden="true"><ellipse cx="60" cy="63" rx="46" ry="4" fill="rgba(11,26,58,.15)"/><path d="M26 34l9-20h50l9 20z" fill="#1F5BE0"/><rect x="8" y="32" width="104" height="26" rx="10" fill="#1F5BE0"/><path d="M39 32l6.5-14h29l6.5 14z" fill="#DDE8FF"/><path d="M60 18v14" stroke="#1F5BE0" stroke-width="2.5"/><circle cx="30" cy="58" r="9" fill="#14307A"/><circle cx="30" cy="58" r="3.6" fill="#DDE8FF"/><circle cx="90" cy="58" r="9" fill="#14307A"/><circle cx="90" cy="58" r="3.6" fill="#DDE8FF"/><rect x="100" y="38" width="9" height="6" rx="3" fill="#FFD66B"/><rect x="11" y="38" width="7" height="6" rx="3" fill="#FF8A8A"/></svg>';
+  function pt(t, d, path) { return '<div class="rd-pt"><span class="rd-pi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg></span><b>' + t + '</b><small>' + d + '</small></div>'; }
+  return pubPage('ride',
+    '<div class="rd"><div class="rd-hero"><div class="rd-road"><span class="rd-car">' + carBig + '</span><i class="rd-line"></i></div>' +
+    '<span class="rd-pill"><i></i>Coming soon</span>' +
+    '<h1>Royce Ride is <span>coming.</span></h1>' +
+    '<p class="rd-lead">Safe, affordable rides across your city, booked in seconds. We are putting the finishing touches on it. Stay tuned.</p>' +
+    '<div class="rd-cta"><a class="btn btn-p" href="#browse">Explore Tasks ' + ic('arrow') + '</a><a class="btn btn-o" href="#shop">Visit Marketplace</a></div></div>' +
+    '<div class="rd-pts">' +
+      pt('Book in seconds', 'Pick your pickup and drop-off and go.', '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>') +
+      pt('Fair, upfront fares', 'Know the price before you ride.', '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>') +
+      pt('Verified drivers', 'Every driver is checked by Royce.', '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>') +
+      pt('Safe trips', 'Built with your safety in mind.', '<path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/>') +
+    '</div>' +
+    '<p class="rd-foot">In the meantime, <a href="#browse">get things done with a trusted tasker</a> or <a href="#landing">go back home</a>.</p></div>');
 }
