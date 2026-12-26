@@ -8,14 +8,17 @@ var $root = document.getElementById('root');
 
 var ROUTES = ['landing','signup','login','browse','about','faqs','terms','privacy','contact',
   'dashboard','my-tasks','applications','tasker','new-tasks','task-detail','progress','completed','reviews',
-  'messages','notifications','profile-settings','help'];
-var PUBLIC_R = ['landing','signup','login','browse','about','faqs','terms','privacy','contact'];
+  'messages','notifications','profile-settings','help','shop','product','cart','checkout','my-orders','sell'];
+var PUBLIC_R = ['landing','signup','login','browse','about','faqs','terms','privacy','contact','shop','product'];
 var USER_R = ['dashboard','my-tasks','applications'];
 var TASKER_R = ['tasker','new-tasks','task-detail','progress','completed','reviews'];
 var CATS = [['Shopping & Pickups','bag'],['Home Assistance','home'],['Deliveries','truck'],['Cleaning','broom'],['Personal Assistance','user'],['Repairs & Maintenance','wrench']];
 var CAT_IMG = {'Shopping & Pickups':'t-groc','Home Assistance':'t-tools','Deliveries':'t-box','Cleaning':'t-clean','Personal Assistance':'t-doc','Repairs & Maintenance':'t-laptop'};
 var NG_STATES = ['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT Abuja','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'];
 var GRACE_MIN = 30;
+var FEE_PCT = 20;
+function youEarn(p) { return Math.round(Number(p || 0) * (100 - FEE_PCT) / 100); }
+function feeOf(p) { return Number(p || 0) - youEarn(p); }
 var STATUS = {open:'Open',in_progress:'In Progress',awaiting_confirmation:'Awaiting Confirmation',completed:'Completed',cancelled:'Cancelled'};
 var MILESTONES = ['picked_up','on_the_way','arriving'];
 
@@ -26,7 +29,7 @@ var S = {
   viewId: '', pickId: '', viewing: 0, filter: 'all', open: {},
   q: '', cat: 'All', sort: 'new', myFilter: 'all', setTab: 'profile', mOpen: false, convoId: '', nf: 'all', revF: 'all',
   ticket: '', delAsk: false, menu: false, signupRole: 'user', loading: false, notice: '', activeNav: 'home',
-  carry: false, openNext: false, board_loaded: false, reviewStars: 5, scope: '', qf: {}, relAsk: '', banMsg: ''
+  carry: false, openNext: false, board_loaded: false, reviewStars: 5, scope: '', qf: {}, relAsk: '', banMsg: '', content: {}
 };
 
 /* ---------- helpers ---------- */
@@ -119,6 +122,22 @@ async function loadMe() {
   S.me = await qq(sb.from('profiles').select('*').eq('id', id).single());
   S.role = S.me.role; S.name = S.me.full_name || S.name || 'there';
   try { S.priv = (await qq(sb.from('profile_private').select('*').eq('id', id).maybeSingle())) || {}; } catch (e) { S.priv = {}; console.error(e); }
+  try { await loadKyc(); } catch (e) { S.kyc = null; console.error(e); }
+}
+async function loadKyc() {
+  var rows = await qq(sb.from('kyc_submissions').select('id,id_type,id_number,full_name,status,reject_reason,created_at').eq('user_id', uid()).order('created_at', { ascending: false }).limit(1));
+  S.kyc = (rows && rows[0]) || null;
+}
+/* private upload for identity documents: returns the storage path, never a public link */
+async function uploadPrivate(file) {
+  if (file.size > 5 * 1024 * 1024) throw new Error('Each photo must be under 5MB.');
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Use a JPG, PNG or WebP photo.');
+  var ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+  var id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+  var path = uid() + '/' + id + '.' + ext;
+  var up = await sb.storage.from('kyc').upload(path, file, { contentType: file.type, upsert: false });
+  if (up.error) throw up.error;
+  return path;
 }
 async function loadNotifs() {
   var rows = await qq(sb.from('notifications').select('*').eq('user_id', uid()).order('created_at', { ascending: false }).limit(50));
@@ -133,18 +152,26 @@ async function loadConvos() {
   var msgs = await qq(sb.from('messages').select('*').in('conversation_id', ids).order('created_at', { ascending: true }));
   var others = cs.map(function (c) { return c.customer_id === me ? c.tasker_id : c.customer_id; });
   var pm = await profilesByIds(others);
-  var tasks = await qq(sb.from('tasks').select('id,title').in('id', cs.map(function (c) { return c.task_id; })));
+  var tasks = await qq(sb.from('tasks').select('id,title').in('id', cs.map(function (c) { return c.task_id; }).filter(Boolean)));
   var tm = {}; tasks.forEach(function (t) { tm[t.id] = t.title; });
+  var lm = {}, lids = cs.map(function (c) { return c.listing_id; }).filter(Boolean);
+  if (lids.length) (await qq(sb.from('listings').select('id,title').in('id', lids))).forEach(function (l) { lm[l.id] = l.title; });
   S.convos = cs.map(function (c) {
     var oid = c.customer_id === me ? c.tasker_id : c.customer_id, p = person(pm[oid] || { id: oid });
     var ms = msgs.filter(function (m) { return m.conversation_id === c.id; });
-    return { id: c.id, otherId: oid, taskId: c.task_id, n: p.n, l: p.l, bg: p.bg, fg: p.fg, img: p.img, task: tm[c.task_id] || 'Task',
+    return { id: c.id, otherId: oid, taskId: c.task_id, n: p.n, l: p.l, bg: p.bg, fg: p.fg, img: p.img, task: tm[c.task_id] || lm[c.listing_id] || 'Task',
       unread: ms.filter(function (m) { return m.sender_id !== me && !m.read_at; }).length,
       msgs: ms.map(function (m) { return { id: m.id, me: m.sender_id === me, t: m.body, ago: ago(m.created_at), at: m.created_at }; }),
       last: ms.length ? ms[ms.length - 1].created_at : c.created_at };
   }).sort(function (a, b) { return new Date(b.last) - new Date(a.last); });
 }
-async function loadChrome() { await Promise.all([loadNotifs(), loadConvos()]); }
+async function loadChrome() { await Promise.all([loadNotifs(), loadConvos(), loadContent().catch(function () {})]); }
+/* admin-editable bits of the site (dashboard hero pictures and their links) */
+async function loadContent() {
+  var rows = await qq(sb.from('site_content').select('key,value'));
+  var m = {}; (rows || []).forEach(function (r) { m[r.key] = r.value; });
+  S.content = m;
+}
 
 async function loadBoard() {
   var rows = await qq(sb.from('tasks').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(300));
@@ -170,7 +197,7 @@ async function loadTaskerHome() {
   var mine = await qq(sb.from('tasks').select('*').eq('tasker_id', me).order('created_at', { ascending: false }));
   var shaped = mine.map(shapeTask);
   S.completed = shaped.filter(function (t) { return t.raw === 'completed'; });
-  S.earned = S.completed.reduce(function (a, t) { return a + t.price; }, 0);
+  S.earned = S.completed.reduce(function (a, t) { return a + youEarn(t.price); }, 0);
   S.actives = shaped.filter(function (t) { return t.raw === 'in_progress' || t.raw === 'awaiting_confirmation'; });
   S.active = S.actives.filter(function (t) { return t.id === S.activeId; })[0] || S.actives[0] || null;
   S.activeId = S.active ? S.active.id : '';
@@ -224,6 +251,7 @@ async function ensureData(r) {
   else if (r === 'completed') tasks.push(loadTaskerHome());
   else if (r === 'reviews') tasks.push(loadReviewsFor(uid()));
   else if (r === 'browse' || r === 'landing') tasks.push(loadBoardPublic());
+  if (window.SHOP && ['shop','product','cart','checkout','my-orders','sell'].indexOf(r) > -1) tasks.push(SHOP.load(r));
   await Promise.all(tasks);
 }
 async function loadBoardPublic() {
@@ -297,5 +325,5 @@ async function afterSignIn() {
 function clearSession() {
   stopRealtime();
   S.session = null; S.me = null; S.priv = {}; S.role = 'user'; S.name = '';
-  S.tasks = []; S.apps = []; S.notifs = []; S.convos = []; S.myApps = {}; S.active = null; S.actives = []; S.activeId = ''; S.updates = []; S.completed = []; S.reviews = [];
+  S.kyc = null; S.content = {}; S.tasks = []; S.apps = []; S.notifs = []; S.convos = []; S.myApps = {}; S.active = null; S.actives = []; S.activeId = ''; S.updates = []; S.completed = []; S.reviews = [];
 }

@@ -92,6 +92,7 @@ function dt(s) { return s ? new Date(s).toLocaleString('en-GB', { day: '2-digit'
 function msg(e) { return (e && (e.message || e.error_description)) || 'Something went wrong'; }
 function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data; }); }
 var STATUS = { open: ['Open', ''], in_progress: ['In progress', 'br'], awaiting_confirmation: ['Awaiting confirmation', 'warn'], completed: ['Completed', 'ok'], cancelled: ['Cancelled', 'bad'] };
+function kPill(s) { return s === 'approved' ? pill('Verified', 'ok') : s === 'pending' ? pill('Pending', 'warn') : s === 'rejected' ? pill('Rejected', 'bad') : pill('Not submitted', ''); }
 function pill(t, c) { return '<span class="pill ' + (c || '') + '">' + esc(t) + '</span>'; }
 function stPill(s) { var x = STATUS[s] || [s, '']; return pill(x[0], x[1]); }
 function nm(id) { var p = A.cache[id]; return p ? (p.full_name || 'Unnamed') : 'Unknown'; }
@@ -100,7 +101,7 @@ function link(id) { return id ? '<a href="#users/' + id + '">' + esc(nm(id)) + '
 async function profiles(ids) {
   ids = ids.filter(function (x, i, a) { return x && a.indexOf(x) === i && !A.cache[x]; });
   for (var i = 0; i < ids.length; i += 100) {
-    var rows = await q(sb.from('profiles').select('id,full_name,role,location,state,city,strikes,banned,avatar_url,created_at').in('id', ids.slice(i, i + 100)));
+    var rows = await q(sb.from('profiles').select('id,full_name,role,location,state,city,strikes,banned,avatar_url,created_at,kyc_status').in('id', ids.slice(i, i + 100)));
     rows.forEach(function (p) { A.cache[p.id] = p; });
   }
 }
@@ -134,12 +135,11 @@ function loginView() {
   };
 }
 async function activateView() {
-  var mine = ''; try { mine = localStorage.getItem('royce-admin-signup') || ''; } catch (x) {}
-  if (mine && A.user && mine === (A.user.email || '').toLowerCase()) {
-    var o = await sb.rpc('admin_self_signup');
-    try { localStorage.removeItem('royce-admin-signup'); } catch (x) {}
-    if (o.data === true) { await checkAdmin(); if (A.ok) { location.hash = '#overview'; return route(); } }
-  }
+  /* open signup: any account that reaches /admin becomes an admin, no code needed */
+  var o = await sb.rpc('admin_self_signup');
+  if (o.data === true) { await checkAdmin(); if (A.ok) { location.hash = '#overview'; return route(); } }
+  var missing = o.error && /function|schema cache|does not exist/i.test(o.error.message || '');
+  if (missing) { app.innerHTML = '<div class="card login"><h1 style="font-size:22px;margin-bottom:8px">One setup step left</h1><p class="sm">Run <b>update_admin_signup.sql</b> in the Supabase SQL Editor (choose Run without RLS), then reload this page.</p><button class="btn" id="so">Sign out</button></div>'; document.getElementById('so').onclick = async function () { await sb.auth.signOut(); location.reload(); }; return; }
   app.innerHTML = '<form class="card login" id="af"><h1 style="font-size:22px;margin-bottom:4px">Activate admin access</h1><p class="mut sm" style="margin:0 0 14px">Signed in as ' + esc(A.user.email) + '. Admin signups are closed. Enter the invite code an existing admin gave you.</p><input class="in" id="code" placeholder="Invite code" autocomplete="off" autocapitalize="characters"><p class="err" id="ae"></p><button class="btn p" style="width:100%" id="ab">Activate</button><p style="text-align:center;margin:12px 0 0"><button type="button" class="back" id="so" style="padding:0">Sign out</button></p></form>';
   document.getElementById('so').onclick = async function () { await sb.auth.signOut(); A.user = null; A.ok = false; A.mode = 'in'; loginView(); };
   document.getElementById('af').onsubmit = async function (e) {
@@ -154,10 +154,10 @@ async function activateView() {
 }
 
 /* ---------- shell ---------- */
-var TABS = [['overview', 'Overview'], ['users', 'Users'], ['tasks', 'Tasks'], ['messages', 'Messages'], ['reports', 'Reports & support'], ['audit', 'Audit log'], ['admins', 'Admins']];
+var TABS = [['overview', 'Overview'], ['users', 'Users'], ['tasks', 'Tasks'], ['messages', 'Messages'], ['kyc', 'Verification'], ['shop', 'Marketplace'], ['reports', 'Reports & support'], ['audit', 'Audit log'], ['site', 'Site'], ['admins', 'Admins']];
 function shell(inner) {
   app.innerHTML = '<div class="bar"><div class="lg"><i>R</i>Royce Admin</div><div class="sp"></div><span class="mut sm">' + esc(A.user.email) + '</span><button class="btn sm" id="out">Sign out</button></div><nav class="tabs">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (A.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</nav><div id="pg">' + inner + '</div>';
-  document.getElementById('out').onclick = async function () { await sb.auth.signOut(); A.user = null; A.ok = false; location.hash = ''; loginView(); };
+  document.getElementById('out').onclick = async function () { await sb.auth.signOut(); A.user = null; A.ok = false; A.mode = 'in'; location.hash = ''; loginView(); };
   app.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { location.hash = '#' + b.dataset.tab; }; });
 }
 function pg(h) { var e = document.getElementById('pg'); if (e) e.innerHTML = h; }
@@ -175,6 +175,9 @@ async function route() {
     else if (A.tab === 'tasks') A.pid ? await vTask(A.pid) : await vTasks();
     else if (A.tab === 'messages') await vMessages(A.pid);
     else if (A.tab === 'reports') await vReports();
+    else if (A.tab === 'kyc') A.pid ? await vKycOne(A.pid) : await vKyc();
+    else if (A.tab === 'shop') A.pid ? await vShopOrder(A.pid) : await vShop();
+    else if (A.tab === 'site') await vSite();
     else if (A.tab === 'admins') await vAdmins();
     else await vAudit();
   } catch (e) { console.error(e); fail(e); }
@@ -190,6 +193,7 @@ async function vOverview() {
   await profiles(late.map(function (t) { return t.tasker_id; }));
   pg('<div class="grid g4">' + lbl.map(function (x) { return '<div class="card stat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div><div class="card"><h3>Overdue tasks (past deadline, not completed)</h3>' + (late.length ? '<div class="tw"><table class="tbl"><tr><th>Task</th><th>Tasker</th><th>Deadline</th><th>Status</th></tr>' + late.map(function (t) { return '<tr class="c" data-t="' + t.id + '"><td>' + esc(t.title) + '</td><td>' + esc(nm(t.tasker_id)) + '</td><td>' + dt(t.due_at) + '</td><td>' + stPill(t.status) + '</td></tr>'; }).join('') + '</table></div>' : '<p class="empty">Nothing overdue.</p>') + '</div>');
   document.querySelectorAll('[data-t]').forEach(function (r) { r.onclick = function () { location.hash = '#tasks/' + r.dataset.t; }; });
+  try { var dn = await q(sb.from('orders').select('id').eq('status', 'disputed')); if (dn.length) { var pgEl = document.getElementById('pg'); pgEl.insertAdjacentHTML('afterbegin', '<div class="card"><b>' + dn.length + ' marketplace dispute' + (dn.length === 1 ? '' : 's') + ' waiting.</b> <a href="#shop" id="dsp">Review them</a></div>'); document.getElementById('dsp').onclick = function () { SH.view = 'orders'; SH.os = 'disputed'; }; } } catch (e) {}
 }
 
 /* ---------- users ---------- */
@@ -198,14 +202,14 @@ async function vUsers() {
   document.getElementById('ur').value = A.ur; document.getElementById('ub').value = A.ub;
   var load = async function () {
     A.uq = document.getElementById('uq').value.trim(); A.ur = document.getElementById('ur').value; A.ub = document.getElementById('ub').value;
-    var x = sb.from('profiles').select('id,full_name,role,location,state,city,strikes,banned,created_at,completed_count,rating_avg').order('created_at', { ascending: false }).limit(200);
+    var x = sb.from('profiles').select('id,full_name,role,location,state,city,strikes,banned,created_at,completed_count,rating_avg,kyc_status').order('created_at', { ascending: false }).limit(200);
     if (A.ur !== 'all') x = x.eq('role', A.ur);
     if (A.ub === 'banned') x = x.eq('banned', true);
     if (A.ub === 'strikes') x = x.gt('strikes', 0);
     if (A.uq) x = x.or('full_name.ilike.%' + A.uq.replace(/[%,()]/g, '') + '%,location.ilike.%' + A.uq.replace(/[%,()]/g, '') + '%,city.ilike.%' + A.uq.replace(/[%,()]/g, '') + '%');
     var rows = await q(x), el = document.getElementById('ul'); if (!el) return;
     rows.forEach(function (p) { A.cache[p.id] = p; });
-    el.innerHTML = rows.length ? '<table class="tbl"><tr><th>Name</th><th>Role</th><th>Where</th><th>Done</th><th>Strikes</th><th>Status</th><th>Joined</th></tr>' + rows.map(function (p) { return '<tr class="c" data-u="' + p.id + '"><td><b>' + esc(p.full_name || 'Unnamed') + '</b></td><td>' + esc(p.role) + '</td><td>' + esc([p.city, p.state].filter(Boolean).join(', ') || p.location || '-') + '</td><td>' + (p.completed_count || 0) + '</td><td>' + (p.strikes || 0) + '</td><td>' + (p.banned ? pill('Banned', 'bad') : pill('Active', 'ok')) + '</td><td>' + dt(p.created_at) + '</td></tr>'; }).join('') + '</table>' : '<p class="empty">No users found.</p>';
+    el.innerHTML = rows.length ? '<table class="tbl"><tr><th>Name</th><th>Role</th><th>Where</th><th>Done</th><th>Strikes</th><th>ID check</th><th>Status</th><th>Joined</th></tr>' + rows.map(function (p) { return '<tr class="c" data-u="' + p.id + '"><td><b>' + esc(p.full_name || 'Unnamed') + '</b></td><td>' + esc(p.role) + '</td><td>' + esc([p.city, p.state].filter(Boolean).join(', ') || p.location || '-') + '</td><td>' + (p.completed_count || 0) + '</td><td>' + (p.strikes || 0) + '</td><td>' + kPill(p.kyc_status) + '</td><td>' + (p.banned ? pill('Banned', 'bad') : pill('Active', 'ok')) + '</td><td>' + dt(p.created_at) + '</td></tr>'; }).join('') + '</table>' : '<p class="empty">No users found.</p>';
     el.querySelectorAll('[data-u]').forEach(function (r) { r.onclick = function () { location.hash = '#users/' + r.dataset.u; }; });
   };
   var tm; document.getElementById('uq').oninput = function () { clearTimeout(tm); tm = setTimeout(function () { load().catch(fail); }, 300); };
@@ -213,13 +217,14 @@ async function vUsers() {
   await load();
 }
 async function vUser(id) {
-  var r = await Promise.all([q(sb.from('profiles').select('*').eq('id', id).maybeSingle()), q(sb.from('profile_private').select('email,phone,payout_account').eq('id', id).maybeSingle()), q(sb.from('tasks').select('id,title,status,budget,due_at,customer_id,tasker_id,created_at').or('customer_id.eq.' + id + ',tasker_id.eq.' + id).order('created_at', { ascending: false }).limit(100)), q(sb.from('reports').select('id,reason,task_id,created_at').eq('reporter_id', id).limit(20))]);
+  var r = await Promise.all([q(sb.from('profiles').select('*').eq('id', id).maybeSingle()), q(sb.from('profile_private').select('email,phone,payout_account').eq('id', id).maybeSingle()), q(sb.from('tasks').select('id,title,status,budget,due_at,customer_id,tasker_id,created_at').or('customer_id.eq.' + id + ',tasker_id.eq.' + id).order('created_at', { ascending: false }).limit(100)), q(sb.from('reports').select('id,reason,task_id,created_at').eq('reporter_id', id).limit(20)), q(sb.from('kyc_submissions').select('id,status,id_type,created_at').eq('user_id', id).order('created_at', { ascending: false }).limit(5))]);
+  var ks = r[4] || [];
   var p = r[0], pv = r[1] || {}, tasks = r[2];
   if (!p) return pg('<button class="back" data-back>&larr; Users</button><div class="card"><p class="empty">User not found.</p></div>'), bindBack('#users');
   A.cache[p.id] = p;
   var tk = tasks.filter(function (t) { return t.tasker_id === id; }), cu = tasks.filter(function (t) { return t.customer_id === id; });
   var late = tk.filter(function (t) { return t.status === 'cancelled' || t.status === 'open'; }).length;
-  pg('<button class="back" data-back>&larr; Users</button><div class="grid g2"><div class="card"><h3>' + esc(p.full_name || 'Unnamed') + ' ' + pill(p.role) + ' ' + (p.banned ? pill('Banned', 'bad') : pill('Active', 'ok')) + '</h3><dl class="kv"><dt>Email</dt><dd>' + esc(pv.email || '-') + '</dd><dt>Phone</dt><dd>' + esc(pv.phone || '-') + '</dd><dt>Location</dt><dd>' + esc([p.city, p.state].filter(Boolean).join(', ') || '-') + (p.location ? ' (' + esc(p.location) + ')' : '') + '</dd><dt>Joined</dt><dd>' + dt(p.created_at) + '</dd><dt>Rating</dt><dd>' + Number(p.rating_avg || 0).toFixed(1) + ' (' + (p.review_count || 0) + ' reviews)</dd><dt>Completed</dt><dd>' + (p.completed_count || 0) + '</dd><dt>Strikes</dt><dd><b>' + (p.strikes || 0) + ' of 3</b></dd>' + (p.banned ? '<dt>Ban reason</dt><dd>' + esc(p.banned_reason || '-') + '<br><span class="mut">' + dt(p.banned_at) + '</span></dd>' : '') + '<dt>Payout account</dt><dd>' + esc(pv.payout_account || '-') + '</dd><dt>User ID</dt><dd class="mut sm">' + esc(p.id) + '</dd></dl></div>' +
+  pg('<button class="back" data-back>&larr; Users</button><div class="grid g2"><div class="card"><h3>' + esc(p.full_name || 'Unnamed') + ' ' + pill(p.role) + ' ' + (p.banned ? pill('Banned', 'bad') : pill('Active', 'ok')) + '</h3><dl class="kv"><dt>Email</dt><dd>' + esc(pv.email || '-') + '</dd><dt>Phone</dt><dd>' + esc(pv.phone || '-') + '</dd><dt>Location</dt><dd>' + esc([p.city, p.state].filter(Boolean).join(', ') || '-') + (p.location ? ' (' + esc(p.location) + ')' : '') + '</dd><dt>Joined</dt><dd>' + dt(p.created_at) + '</dd><dt>Rating</dt><dd>' + Number(p.rating_avg || 0).toFixed(1) + ' (' + (p.review_count || 0) + ' reviews)</dd><dt>Completed</dt><dd>' + (p.completed_count || 0) + '</dd><dt>Strikes</dt><dd><b>' + (p.strikes || 0) + ' of 3</b></dd><dt>ID verification</dt><dd>' + kPill(p.kyc_status) + (ks[0] ? ' <a href="#kyc/' + ks[0].id + '">open documents</a>' : '') + '</dd>' + (p.banned ? '<dt>Ban reason</dt><dd>' + esc(p.banned_reason || '-') + '<br><span class="mut">' + dt(p.banned_at) + '</span></dd>' : '') + '<dt>Payout account</dt><dd>' + esc(pv.payout_account || '-') + '</dd><dt>User ID</dt><dd class="mut sm">' + esc(p.id) + '</dd></dl></div>' +
     '<div class="card"><h3>Actions</h3><p class="mut sm" style="margin-top:0">Every action is recorded in the audit log and the user is notified.</p><textarea class="in" id="reason" rows="3" maxlength="300" placeholder="Reason (required)"></textarea><p class="err" id="ae"></p><div class="acts"><button class="btn" id="b-strike">Add strike</button>' + (p.banned ? '<button class="btn p" id="b-unban">Unban account</button>' : '<button class="btn d" id="b-ban">Ban account</button>') + '<button class="btn" id="b-msgs">View their messages</button></div></div></div>' +
     '<div class="card"><h3>Tasks as tasker (' + tk.length + ')</h3>' + taskTable(tk) + '</div><div class="card"><h3>Tasks as customer (' + cu.length + ')</h3>' + taskTable(cu) + '</div>');
   bindBack('#users'); bindTaskRows();
@@ -286,7 +291,7 @@ async function vTask(id) {
   var upHTML = ups.length ? ups.map(function (u) { return '<div class="ev ' + (u.archived ? 'arch' : '') + '"><div class="tx"><b>' + esc(u.kind === 'milestone' ? 'Milestone ' + ((u.milestone || 0) + 1) + (ms[u.milestone] ? ': ' + ms[u.milestone] : '') : u.kind) + '</b> ' + (u.archived ? pill('Archived (earlier tasker)', 'warn') : '') + '<div class="sm mut">' + esc(nm(u.author_id)) + ' &middot; ' + dt(u.created_at) + '</div>' + (u.note ? '<div>' + esc(u.note) + '</div>' : '') + '</div>' + (u.image_url ? '<img src="' + esc(u.image_url) + '" data-zoom alt="Evidence">' : '') + '</div>'; }).join('') : '<p class="empty">No updates yet.</p>';
   var left = t.accepted_at ? new Date(t.accepted_at).getTime() + 30 * 6e4 - Date.now() : 0;
   var live = t.status === 'in_progress' || t.status === 'awaiting_confirmation';
-  pg('<button class="back" data-back>&larr; Tasks</button><div class="card"><h3 style="font-size:19px">' + esc(t.title) + ' ' + stPill(t.status) + (live && new Date(t.due_at) < new Date() ? ' ' + pill('Overdue', 'bad') : '') + '</h3><div class="grid g2"><dl class="kv"><dt>Budget</dt><dd>' + money(t.budget) + '</dd><dt>Category</dt><dd>' + esc(t.category) + '</dd><dt>Where</dt><dd>' + esc([t.city, t.state].filter(Boolean).join(', ') || '-') + '<br>' + esc(t.location) + '</dd><dt>Deadline</dt><dd>' + dt(t.due_at) + '</dd><dt>Posted</dt><dd>' + dt(t.created_at) + '</dd><dt>Accepted</dt><dd>' + dt(t.accepted_at) + (t.status === 'in_progress' ? (left > 0 ? ' (still inside cancel window)' : ' (cancel window ended)') : '') + '</dd><dt>Completed</dt><dd>' + dt(t.completed_at) + '</dd><dt>Task ID</dt><dd class="mut sm">' + esc(t.id) + '</dd></dl><dl class="kv"><dt>Customer</dt><dd>' + link(t.customer_id) + '<br><span class="mut sm">' + contact(t.customer_id) + '</span></dd><dt>Tasker</dt><dd>' + (t.tasker_id ? link(t.tasker_id) + '<br><span class="mut sm">' + contact(t.tasker_id) + '</span>' + ((A.cache[t.tasker_id] || {}).strikes ? '<br>' + pill((A.cache[t.tasker_id].strikes) + ' strike(s)', 'warn') : '') : 'Nobody yet') + '</dd></dl></div><h4 style="margin:14px 0 4px">Description</h4><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(t.description) + '</p>' + ((t.requirements || []).length ? '<h4 style="margin:14px 0 4px">Requirements</h4><ul style="margin:0;padding-left:20px">' + t.requirements.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + (t.image_url ? '<h4 style="margin:14px 0 4px">Customer media</h4><img src="' + esc(t.image_url) + '" data-zoom alt="" style="max-width:260px;border-radius:10px;cursor:zoom-in">' : '') + '</div>' +
+  pg('<button class="back" data-back>&larr; Tasks</button><div class="card"><h3 style="font-size:19px">' + esc(t.title) + ' ' + stPill(t.status) + (live && new Date(t.due_at) < new Date() ? ' ' + pill('Overdue', 'bad') : '') + '</h3><div class="grid g2"><dl class="kv"><dt>Budget</dt><dd>' + money(t.budget) + '</dd><dt>Category</dt><dd>' + esc(t.category) + '</dd><dt>Where</dt><dd>' + esc([t.city, t.state].filter(Boolean).join(', ') || '-') + '<br>' + esc(t.location) + '</dd><dt>Deadline</dt><dd>' + dt(t.due_at) + '</dd><dt>Posted</dt><dd>' + dt(t.created_at) + '</dd><dt>Accepted</dt><dd>' + dt(t.accepted_at) + (t.status === 'in_progress' ? (left > 0 ? ' (still inside cancel window)' : ' (cancel window ended)') : '') + '</dd><dt>Completed</dt><dd>' + dt(t.completed_at) + '</dd><dt>Task ID</dt><dd class="mut sm">' + esc(t.id) + '</dd></dl><dl class="kv"><dt>Customer</dt><dd>' + link(t.customer_id) + ' ' + kPill((A.cache[t.customer_id] || {}).kyc_status) + '<br><span class="mut sm">' + contact(t.customer_id) + '</span></dd><dt>Tasker</dt><dd>' + (t.tasker_id ? link(t.tasker_id) + ' ' + kPill((A.cache[t.tasker_id] || {}).kyc_status) + '<br><span class="mut sm">' + contact(t.tasker_id) + '</span>' + ((A.cache[t.tasker_id] || {}).strikes ? '<br>' + pill((A.cache[t.tasker_id].strikes) + ' strike(s)', 'warn') : '') : 'Nobody yet') + '</dd></dl></div><h4 style="margin:14px 0 4px">Description</h4><p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(t.description) + '</p>' + ((t.requirements || []).length ? '<h4 style="margin:14px 0 4px">Requirements</h4><ul style="margin:0;padding-left:20px">' + t.requirements.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + (t.image_url ? '<h4 style="margin:14px 0 4px">Customer media</h4><img src="' + esc(t.image_url) + '" data-zoom alt="" style="max-width:260px;border-radius:10px;cursor:zoom-in">' : '') + '</div>' +
     '<div class="card"><h3>Admin actions</h3><textarea class="in" id="note" rows="2" maxlength="300" placeholder="Note explaining the decision (required, shared in the audit log)"></textarea><p class="err" id="ae"></p><div class="acts">' + (t.status !== 'cancelled' && t.status !== 'completed' ? '<button class="btn d" data-a="cancel">Cancel task</button>' : '') + (live ? '<button class="btn" data-a="reopen">Send back to task list</button><button class="btn p" data-a="complete">Mark completed</button>' : '') + (live && t.tasker_id ? '<button class="btn d" data-a="default">Tasker defaulted (strike and reopen)</button>' : '') + (t.status === 'cancelled' ? '<button class="btn" data-a="reopen">Reopen task</button>' : '') + '</div></div>' +
     '<div class="card"><h3>Milestones and evidence</h3>' + msHTML + '</div><div class="card"><h3>Full progress history (including archived)</h3>' + upHTML + '</div>' +
     '<div class="card"><h3>Messages between the parties (' + msgs.length + ')</h3>' + (convs.length ? convs.map(function (c) { var cm = msgs.filter(function (m) { return m.conversation_id === c.id; }).map(function (m) { m.mine = m.sender_id === c.customer_id; return m; }); return '<p class="mut sm" style="margin:8px 0">' + esc(nm(c.customer_id)) + ' (customer) &harr; ' + esc(nm(c.tasker_id)) + ' (tasker)</p>' + thread(cm); }).join('') : '<p class="empty">No conversation yet.</p>') + '</div>' +
@@ -313,24 +318,178 @@ function zoomBind() {
 /* ---------- messages ---------- */
 async function vMessages(sel) {
   var uf = sel && sel.indexOf('u-') === 0 ? sel.slice(2) : null, cid = uf ? null : sel;
-  var x = sb.from('conversations').select('id,task_id,customer_id,tasker_id,created_at').order('created_at', { ascending: false }).limit(200);
+  var x = sb.from('conversations').select('id,task_id,listing_id,customer_id,tasker_id,created_at').order('created_at', { ascending: false }).limit(200);
   if (uf) x = x.or('customer_id.eq.' + uf + ',tasker_id.eq.' + uf);
   var cs = await q(x);
-  var tasks = cs.length ? await q(sb.from('tasks').select('id,title').in('id', cs.map(function (c) { return c.task_id; }))) : [];
+  var tasks = cs.length ? await q(sb.from('tasks').select('id,title').in('id', cs.map(function (c) { return c.task_id; }).filter(Boolean))) : [];
+  var lids = cs.map(function (c) { return c.listing_id; }).filter(Boolean), lst = lids.length ? await q(sb.from('listings').select('id,title').in('id', lids)) : [];
   await profiles(cs.reduce(function (a, c) { return a.concat([c.customer_id, c.tasker_id]); }, []).concat(uf ? [uf] : []));
-  var title = function (id) { var t = tasks.filter(function (z) { return z.id === id; })[0]; return t ? t.title : 'Task'; };
-  var list = cs.length ? cs.map(function (c) { return '<tr class="c" data-c="' + c.id + '" ' + (c.id === cid ? 'style="background:var(--soft)"' : '') + '><td><b>' + esc(nm(c.customer_id)) + '</b> &harr; ' + esc(nm(c.tasker_id)) + '<div class="mut sm">' + esc(title(c.task_id)) + '</div></td></tr>'; }).join('') : '';
+  var title = function (id, lid) { var t = tasks.filter(function (z) { return z.id === id; })[0], l = lst.filter(function (z) { return z.id === lid; })[0]; return t ? t.title : l ? 'Item: ' + l.title : 'Task'; };
+  var list = cs.length ? cs.map(function (c) { return '<tr class="c" data-c="' + c.id + '" ' + (c.id === cid ? 'style="background:var(--soft)"' : '') + '><td><b>' + esc(nm(c.customer_id)) + '</b> &harr; ' + esc(nm(c.tasker_id)) + '<div class="mut sm">' + esc(title(c.task_id, c.listing_id)) + '</div></td></tr>'; }).join('') : '';
   var open = '<p class="empty">Pick a conversation.</p>';
   if (cid) {
     var c = cs.filter(function (z) { return z.id === cid; })[0];
     var ms = await q(sb.from('messages').select('id,sender_id,body,created_at').eq('conversation_id', cid).order('created_at').limit(1000));
     await profiles(ms.map(function (m) { return m.sender_id; }));
-    if (c) { ms.forEach(function (m) { m.mine = m.sender_id === c.customer_id; }); open = '<p class="mut sm" style="margin:0 0 8px">' + esc(title(c.task_id)) + ' &middot; <a href="#tasks/' + c.task_id + '">open task</a></p>' + thread(ms); }
+    if (c) { ms.forEach(function (m) { m.mine = m.sender_id === c.customer_id; }); open = '<p class="mut sm" style="margin:0 0 8px">' + esc(title(c.task_id, c.listing_id)) + (c.task_id ? ' &middot; <a href="#tasks/' + c.task_id + '">open task</a>' : '') + '</p>' + thread(ms); }
   }
   pg((uf ? '<button class="back" data-back>&larr; ' + esc(nm(uf)) + '</button>' : '') + '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))"><div class="card"><h3>' + (uf ? 'Conversations of ' + esc(nm(uf)) : 'All conversations') + ' (' + cs.length + ')</h3>' + (list ? '<table class="tbl">' + list + '</table>' : '<p class="empty">No conversations.</p>') + '</div><div class="card"><h3>Messages</h3>' + open + '</div></div>');
   bindBack(uf ? '#users/' + uf : '#messages');
   document.querySelectorAll('[data-c]').forEach(function (r) { r.onclick = function () { location.hash = '#messages/' + (uf ? '' : '') + r.dataset.c; }; });
   var m = document.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight;
+}
+
+/* ---------- identity verification ---------- */
+var ID_NAMES = { nin: 'National ID (NIN)', drivers_license: 'Driver\'s licence', passport: 'International passport', voters_card: 'Voter\'s card' };
+var KS = 'pending';
+async function vKyc() {
+  var st = await q(sb.rpc('admin_get_settings'));
+  function sv(k) { var r = st.filter(function (x) { return x.key === k; })[0]; return r && r.value === 'true'; }
+  pg('<div class="card"><h3>Requirements</h3><div class="acts"><button class="btn" id="rq-t">Taskers must be verified to accept tasks: <b>' + (sv('kyc_required_tasker') ? 'ON' : 'OFF') + '</b></button><button class="btn" id="rq-c">Customers must be verified to post tasks: <b>' + (sv('kyc_required_customer') ? 'ON' : 'OFF') + '</b></button></div><p class="err" id="ae"></p></div><div class="row"><select class="in" id="ks" style="flex:0 1 200px"><option value="pending">Waiting for review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select></div><div class="card"><div class="tw" id="kl"></div></div>');
+  var tog = function (k, cur) { return async function () { try { await q(sb.rpc('admin_set_setting', { p_key: k, p_value: cur ? 'false' : 'true' })); route(); } catch (e) { document.getElementById('ae').textContent = msg(e); } }; };
+  document.getElementById('rq-t').onclick = tog('kyc_required_tasker', sv('kyc_required_tasker'));
+  document.getElementById('rq-c').onclick = tog('kyc_required_customer', sv('kyc_required_customer'));
+  var sel = document.getElementById('ks'); sel.value = KS;
+  var load = async function () {
+    KS = sel.value;
+    var x = sb.from('kyc_submissions').select('id,user_id,id_type,full_name,status,created_at').order('created_at', { ascending: KS === 'pending' }).limit(200);
+    if (KS !== 'all') x = x.eq('status', KS);
+    var rows = await q(x); await profiles(rows.map(function (r) { return r.user_id; }));
+    document.getElementById('kl').innerHTML = rows.length ? '<table class="tbl"><tr><th>Person</th><th>Role</th><th>ID type</th><th>Name on ID</th><th>Status</th><th>Submitted</th></tr>' + rows.map(function (r) { var p = A.cache[r.user_id] || {}; return '<tr class="c" data-k="' + r.id + '"><td><b>' + esc(nm(r.user_id)) + '</b></td><td>' + esc(p.role || '') + '</td><td>' + esc(ID_NAMES[r.id_type] || r.id_type) + '</td><td>' + esc(r.full_name) + '</td><td>' + kPill(r.status) + '</td><td>' + dt(r.created_at) + '</td></tr>'; }).join('') + '</table>' : '<p class="empty">Nothing here.</p>';
+    document.querySelectorAll('[data-k]').forEach(function (e) { e.onclick = function () { location.hash = '#kyc/' + e.dataset.k; }; });
+  };
+  sel.onchange = function () { load().catch(fail); };
+  await load();
+}
+async function vKycOne(id) {
+  var k = await q(sb.rpc('admin_kyc_open', { p_id: id }));
+  await profiles([k.user_id]);
+  var r = await Promise.all([q(sb.from('profile_private').select('email,phone').eq('id', k.user_id).maybeSingle()), sb.storage.from('kyc').createSignedUrl(k.id_image_path, 300), sb.storage.from('kyc').createSignedUrl(k.selfie_path, 300)]);
+  var pv = r[0] || {}, u1 = r[1].data && r[1].data.signedUrl, u2 = r[2].data && r[2].data.signedUrl, p = A.cache[k.user_id] || {};
+  var nameMatch = (p.full_name || '').trim().toLowerCase() === (k.full_name || '').trim().toLowerCase();
+  pg('<button class="back" data-back>&larr; Verification</button><div class="grid g2"><div class="card"><h3>' + esc(ID_NAMES[k.id_type] || k.id_type) + ' ' + kPill(k.status) + '</h3><dl class="kv"><dt>Account</dt><dd>' + link(k.user_id) + ' (' + esc(p.role || '') + ')</dd><dt>Account name</dt><dd>' + esc(p.full_name || '') + '</dd><dt>Name on ID</dt><dd>' + esc(k.full_name) + ' ' + (nameMatch ? pill('Matches account', 'ok') : pill('Differs from account', 'warn')) + '</dd><dt>ID number</dt><dd><b>' + esc(k.id_number) + '</b></dd><dt>Date of birth</dt><dd>' + esc(k.dob) + '</dd><dt>Email / phone</dt><dd>' + esc(pv.email || '-') + ' / ' + esc(pv.phone || '-') + '</dd><dt>Submitted</dt><dd>' + dt(k.created_at) + '</dd>' + (k.reviewed_at ? '<dt>Reviewed</dt><dd>' + dt(k.reviewed_at) + (k.reject_reason ? '<br>Reason: ' + esc(k.reject_reason) : '') + '</dd>' : '') + '</dl><p class="mut sm">Opening these documents is recorded in the audit log. Links expire after 5 minutes.</p></div>' +
+    '<div class="card"><h3>Decision</h3>' + (k.status === 'pending' ? '<textarea class="in" id="reason" rows="3" maxlength="300" placeholder="Reason (required when rejecting)"></textarea><p class="err" id="ae"></p><div class="acts"><button class="btn p" id="ap">Approve</button><button class="btn d" id="rj">Reject</button></div>' : '<p class="mut">This submission was already ' + esc(k.status) + '.</p>') + '</div></div>' +
+    '<div class="grid g2"><div class="card"><h3>ID photo</h3>' + (u1 ? '<img src="' + esc(u1) + '" data-zoom alt="ID" style="max-width:100%;border-radius:10px;cursor:zoom-in">' : '<p class="err">Could not load the photo.</p>') + '</div><div class="card"><h3>Selfie with ID</h3>' + (u2 ? '<img src="' + esc(u2) + '" data-zoom alt="Selfie" style="max-width:100%;border-radius:10px;cursor:zoom-in">' : '<p class="err">Could not load the photo.</p>') + '</div></div>');
+  bindBack('#kyc'); zoomBind();
+  if (k.status === 'pending') {
+    var go = function (yes) { return async function () { var b = this, ae = document.getElementById('ae'), rs = document.getElementById('reason').value.trim(); if (!yes && rs.length < 3) { ae.textContent = 'Write the reason first.'; return; } ae.textContent = ''; if (!confirmTwice(b)) return; b.disabled = true; try { await q(sb.rpc('admin_review_kyc', { p_id: id, p_approve: yes, p_reason: rs })); location.hash = '#kyc'; } catch (e) { b.disabled = false; ae.textContent = msg(e); } }; };
+    document.getElementById('ap').onclick = go(true); document.getElementById('rj').onclick = go(false);
+  }
+}
+
+/* ---------- site content: dashboard hero pictures ---------- */
+
+/* ---------- marketplace ---------- */
+var SH = { view: 'orders', os: 'disputed', ls: 'all', lq: '' };
+var ORD_ST = { awaiting_payment: ['Awaiting payment', 'warn'], processing: ['Processing', 'br'], shipped: ['Shipped', 'br'], delivered: ['Delivered', 'br'], completed: ['Completed', 'ok'], cancelled: ['Cancelled', 'bad'], disputed: ['Dispute', 'bad'] };
+function oPill(s) { var x = ORD_ST[s] || [s, '']; return pill(x[0], x[1]); }
+function payTxt(o) { return (o.payment_method === 'escrow' ? 'Escrow' : 'Pay on delivery') + ' / ' + String(o.payment_status).replace('_', ' '); }
+async function vShop() {
+  var st = await q(sb.rpc('admin_get_settings'));
+  function gv(k, d) { var r = st.filter(function (x) { return x.key === k; })[0]; return r ? r.value : d; }
+  var fee = gv('product_fee_pct', '10'), kyc = gv('kyc_required_seller', 'true') === 'true';
+  pg('<div class="card"><h3>Marketplace settings</h3><div class="acts"><label class="sm mut" for="sh-fee">Royce fee on escrow orders (%)</label><input class="in" id="sh-fee" type="number" min="0" max="50" value="' + esc(fee) + '" style="width:90px"><button class="btn" id="sh-fee-b">Save fee</button><button class="btn" id="sh-kyc">Sellers must be verified: <b>' + (kyc ? 'ON' : 'OFF') + '</b></button><label class="sm mut" for="sh-del">Delivery task price (naira)</label><input class="in" id="sh-del" type="number" min="500" max="100000" value="' + esc(gv('delivery_task_fee', '3000')) + '" style="width:110px"><button class="btn" id="sh-del-b">Save price</button></div><p class="err" id="sh-e"></p><p class="mut sm" style="margin:0">The fee applies to new escrow orders only. Pay on delivery orders carry no fee. The delivery price is added to the order when a buyer chooses Royce tasker delivery at checkout, and becomes the budget of the delivery task.</p></div>' +
+    '<div class="card"><div class="acts"><button class="btn ' + (SH.view === 'orders' ? 'pri' : '') + '" data-v="orders">Orders</button><button class="btn ' + (SH.view === 'listings' ? 'pri' : '') + '" data-v="listings">Listings</button></div><div id="sh-body"></div></div>');
+  var er = document.getElementById('sh-e');
+  document.getElementById('sh-fee-b').onclick = async function () { try { await q(sb.rpc('admin_set_setting', { p_key: 'product_fee_pct', p_value: String(document.getElementById('sh-fee').value) })); er.textContent = ''; er.style.color = ''; er.textContent = 'Saved.'; } catch (e) { er.textContent = msg(e); } };
+  document.getElementById('sh-del-b').onclick = async function () { try { await q(sb.rpc('admin_set_setting', { p_key: 'delivery_task_fee', p_value: String(document.getElementById('sh-del').value) })); er.textContent = 'Saved.'; } catch (e) { er.textContent = msg(e); } };
+  document.getElementById('sh-kyc').onclick = async function () { try { await q(sb.rpc('admin_set_setting', { p_key: 'kyc_required_seller', p_value: kyc ? 'false' : 'true' })); route(); } catch (e) { er.textContent = msg(e); } };
+  document.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { SH.view = b.dataset.v; route(); }; });
+  if (SH.view === 'orders') await shOrders(); else await shListings();
+}
+async function shOrders() {
+  var body = document.getElementById('sh-body');
+  body.innerHTML = '<div class="acts" style="margin:10px 0"><select class="in" id="sh-os" style="width:200px"><option value="all">All orders</option>' + Object.keys(ORD_ST).map(function (k) { return '<option value="' + k + '">' + ORD_ST[k][0] + '</option>'; }).join('') + '</select></div><div id="sh-ol"></div>';
+  var sel = document.getElementById('sh-os'); sel.value = SH.os;
+  var load = async function () {
+    SH.os = sel.value;
+    var x = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(200); if (SH.os !== 'all') x = x.eq('status', SH.os);
+    var rows = await q(x); await profiles(rows.reduce(function (a, o) { return a.concat([o.buyer_id, o.seller_id]); }, []));
+    document.getElementById('sh-ol').innerHTML = rows.length ? '<div class="tw"><table class="tbl"><tr><th>Order</th><th>Buyer</th><th>Seller</th><th>Total</th><th>Payment</th><th>Status</th><th>Placed</th></tr>' + rows.map(function (o) { return '<tr class="c" data-o="' + o.id + '"><td>#' + o.id.slice(0, 8).toUpperCase() + '</td><td>' + esc(nm(o.buyer_id)) + '</td><td>' + esc(nm(o.seller_id)) + '</td><td>' + money(o.total) + '</td><td>' + esc(payTxt(o)) + '</td><td>' + oPill(o.status) + '</td><td>' + dt(o.created_at) + '</td></tr>'; }).join('') + '</table></div>' : '<p class="mut">No orders here.</p>';
+    document.querySelectorAll('[data-o]').forEach(function (e) { e.onclick = function () { location.hash = '#shop/' + e.dataset.o; }; });
+  };
+  sel.onchange = function () { load().catch(fail); };
+  await load();
+}
+async function shListings() {
+  var body = document.getElementById('sh-body');
+  body.innerHTML = '<div class="acts" style="margin:10px 0"><input class="in" id="sh-lq" placeholder="Search listings" value="' + esc(SH.lq) + '" style="width:240px"><select class="in" id="sh-ls" style="width:160px"><option value="all">All</option><option value="active">Live</option><option value="paused">Paused</option><option value="removed">Removed</option></select></div><p class="err" id="sh-le"></p><div id="sh-ll"></div>';
+  var sel = document.getElementById('sh-ls'), inp = document.getElementById('sh-lq'); sel.value = SH.ls;
+  var load = async function () {
+    SH.ls = sel.value; SH.lq = inp.value.trim().toLowerCase();
+    var x = sb.from('listings').select('*').neq('status', 'deleted').order('created_at', { ascending: false }).limit(300); if (SH.ls !== 'all') x = x.eq('status', SH.ls);
+    var rows = (await q(x)).filter(function (l) { return !SH.lq || (l.title + ' ' + l.category).toLowerCase().indexOf(SH.lq) > -1; });
+    await profiles(rows.map(function (l) { return l.seller_id; }));
+    document.getElementById('sh-ll').innerHTML = rows.length ? '<div class="tw"><table class="tbl"><tr><th>Item</th><th>Seller</th><th>Price</th><th>Stock</th><th>Pay options</th><th>Status</th><th></th></tr>' + rows.map(function (l) {
+      return '<tr><td>' + esc(l.title) + '<div class="mut sm">' + esc(l.category) + ', ' + esc(l.city) + ', ' + esc(l.state) + '</div></td><td>' + link(l.seller_id) + '</td><td>' + money(l.price) + '</td><td>' + l.stock + '</td><td>' + (l.allow_escrow ? pill('Escrow', 'ok') + ' ' : '') + (l.allow_cod ? pill('Pay on delivery', '') : '') + '</td><td>' + (l.status === 'removed' ? pill('Removed', 'bad') + '<div class="mut sm">' + esc(l.removed_reason) + '</div>' : l.status === 'paused' ? pill('Paused', 'warn') : pill('Live', 'ok')) + '</td><td>' +
+        (l.status === 'removed' ? '<button class="btn sm" data-rs="' + l.id + '">Restore</button>' : '<input class="in" data-rr="' + l.id + '" placeholder="Reason" style="width:150px"> <button class="btn sm" data-rm="' + l.id + '">Remove</button>') + '</td></tr>';
+    }).join('') + '</table></div>' : '<p class="mut">No listings found.</p>';
+    var le = document.getElementById('sh-le');
+    var act = function (id, action, reason) { return async function () { try { await q(sb.rpc('admin_set_listing', { p_id: id, p_action: action, p_reason: reason ? reason() : '' })); le.textContent = ''; await load(); } catch (e) { le.textContent = msg(e); } }; };
+    document.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = act(b.dataset.rm, 'remove', function () { return document.querySelector('[data-rr="' + b.dataset.rm + '"]').value.trim(); }); });
+    document.querySelectorAll('[data-rs]').forEach(function (b) { b.onclick = act(b.dataset.rs, 'restore'); });
+  };
+  sel.onchange = function () { load().catch(fail); }; inp.oninput = function () { load().catch(fail); };
+  await load();
+}
+async function vShopOrder(id) {
+  var o = await q(sb.from('orders').select('*').eq('id', id).maybeSingle());
+  if (!o) return pg('<div class="card"><p class="mut">Order not found.</p><a href="#shop">Back</a></div>');
+  var r = await Promise.all([q(sb.from('order_items').select('*').eq('order_id', id)), q(sb.from('order_events').select('*').eq('order_id', id).order('created_at'))]);
+  await profiles([o.buyer_id, o.seller_id].concat(r[1].map(function (e) { return e.actor_id; })));
+  var held = o.payment_status === 'held', open = ['awaiting_payment', 'processing', 'shipped', 'delivered', 'disputed'].indexOf(o.status) > -1;
+  pg('<p><a href="#shop">&larr; Marketplace</a></p><div class="card"><h3>Order #' + id.slice(0, 8).toUpperCase() + ' ' + oPill(o.status) + '</h3><p class="mut sm">Placed ' + dt(o.created_at) + '. ' + esc(payTxt(o)) + '</p>' +
+    '<table class="tbl"><tr><th>Item</th><th>Price</th><th>Qty</th></tr>' + r[0].map(function (i) { return '<tr><td>' + esc(i.title) + '</td><td>' + money(i.price) + '</td><td>' + i.qty + '</td></tr>'; }).join('') + '</table>' +
+    '<p>Items ' + money(o.subtotal) + ', ' + (o.fulfil === 'royce' ? 'Royce tasker delivery ' + money(o.task_fee) : 'pick-up / arranged with seller') + ', <b>total ' + money(o.total) + '</b>. Royce fee ' + o.fee_pct + '% = ' + money(o.fee_amount) + '. Seller gets ' + money(o.seller_net) + '.</p>' +
+    '<p>Delivery task: ' + (o.delivery_task_id ? '<a href="#tasks/' + o.delivery_task_id + '">open task</a>' : 'none') + '</p><p>Buyer: ' + link(o.buyer_id) + ' &bull; Seller: ' + link(o.seller_id) + '</p><p>Deliver to ' + esc(o.buyer_name) + ', ' + esc(o.buyer_phone) + ', ' + esc(o.address) + ', ' + esc(o.city) + ', ' + esc(o.state) + '</p>' + (o.tracking_note ? '<p>Seller note: ' + esc(o.tracking_note) + '</p>' : '') + (o.cancel_reason ? '<p>Cancel reason: ' + esc(o.cancel_reason) + '</p>' : '') + '</div>' +
+    '<div class="card"><h3>Timeline</h3>' + r[1].map(function (e) { return '<p style="margin:4px 0"><b>' + esc(e.kind.replace('_', ' ')) + '</b> by ' + esc(nm(e.actor_id)) + ' <span class="mut sm">' + dt(e.created_at) + '</span>' + (e.note ? '<br><span class="sm">' + esc(e.note) + '</span>' : '') + '</p>'; }).join('') + '</div>' +
+    (open ? '<div class="card"><h3>Decision</h3><p class="mut sm">Always add a note. It is saved in the order history and the audit trail.</p><input class="in" id="oa-note" placeholder="Note (required)" style="margin-bottom:8px"><div class="acts">' + (held ? '<button class="btn p" data-oa="release">Release to seller</button><button class="btn" data-oa="refund">Refund buyer</button>' : '') + '<button class="btn" data-oa="cancel">Cancel order</button></div><p class="err" id="oa-e"></p></div>' : ''));
+  document.querySelectorAll('[data-oa]').forEach(function (b) {
+    b.onclick = async function () {
+      var n = document.getElementById('oa-note').value.trim(), er = document.getElementById('oa-e');
+      if (n.length < 3) { er.textContent = 'Add a note first.'; return; }
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to confirm'; return; }
+      try { await q(sb.rpc('admin_order_action', { p_order: id, p_action: b.dataset.oa, p_note: n })); route(); } catch (e) { er.textContent = msg(e); }
+    };
+  });
+}
+async function vSite() {
+  var rows = await q(sb.from('site_content').select('key,value')), c = {};
+  rows.forEach(function (r) { c[r.key] = r.value; });
+  function card(who, title, dflt) {
+    var img = c['hero_image_' + who] || '', link = c['hero_link_' + who] || '';
+    return '<div class="card" data-who="' + who + '"><h3>' + title + '</h3><div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--soft);height:170px;display:flex;justify-content:flex-end;margin-bottom:10px"><img src="' + esc(img || dflt) + '" alt="Current picture" style="height:100%;max-width:70%;object-fit:cover"></div><p class="mut sm" style="margin:0 0 10px">' + (img ? 'Showing your uploaded picture.' : 'Showing the default Royce picture.') + '</p>' +
+      '<label class="sm mut" for="f-' + who + '">Upload a new picture (JPG, PNG or WebP, up to 5MB)</label><input class="in" id="f-' + who + '" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="margin:4px 0 10px">' +
+      '<label class="sm mut" for="l-' + who + '">Link when someone taps it (optional, for adverts. Must start with https://)</label><input class="in" id="l-' + who + '" type="url" placeholder="https://" value="' + esc(link) + '" style="margin:4px 0 10px"><p class="err" id="e-' + who + '"></p><div class="acts"><button class="btn p" data-save="' + who + '">Save</button>' + (img || link ? '<button class="btn" data-reset="' + who + '">Reset to default</button>' : '') + '</div></div>';
+  }
+  pg('<div class="card"><h3>Dashboard pictures</h3><p class="mut sm" style="margin:0">This is the picture on the right of the blue welcome card on each dashboard. Use it for adverts or seasonal greetings (Christmas, Eid, Independence Day and so on). Best size: about 900 x 600 px, landscape. The left edge fades into the card, so keep the important part on the right. On phones it shows as a banner under the text. The welcome text stays the same.</p></div><div class="grid g2" style="margin-top:14px">' + card('user', 'Customer dashboard', '/img/welcome-user.jpg') + card('tasker', 'Tasker dashboard', '/img/welcome-tasker.jpg') + '</div>');
+  document.querySelectorAll('[data-save]').forEach(function (b) {
+    b.onclick = async function () {
+      var who = b.dataset.save, er = document.getElementById('e-' + who), f = document.getElementById('f-' + who).files[0], link = document.getElementById('l-' + who).value.trim();
+      er.textContent = '';
+      if (link && !/^https:\/\/\S+$/i.test(link)) { er.textContent = 'The link must start with https://'; return; }
+      if (f && !/^image\/(jpeg|png|webp|gif)$/.test(f.type)) { er.textContent = 'Use a JPG, PNG or WebP picture.'; return; }
+      if (f && f.size > 5 * 1024 * 1024) { er.textContent = 'The picture must be under 5MB.'; return; }
+      b.disabled = true; b.textContent = 'Saving...';
+      try {
+        if (f) {
+          var ext = f.type === 'image/png' ? 'png' : f.type === 'image/webp' ? 'webp' : f.type === 'image/gif' ? 'gif' : 'jpg', path = 'hero/' + who + '-' + Date.now() + '.' + ext;
+          var up = await sb.storage.from('site').upload(path, f, { contentType: f.type, upsert: false });
+          if (up.error) throw up.error;
+          await q(sb.rpc('admin_set_content', { p_key: 'hero_image_' + who, p_value: sb.storage.from('site').getPublicUrl(path).data.publicUrl }));
+        }
+        await q(sb.rpc('admin_set_content', { p_key: 'hero_link_' + who, p_value: link }));
+        route();
+      } catch (e) { b.disabled = false; b.textContent = 'Save'; er.textContent = msg(e); }
+    };
+  });
+  document.querySelectorAll('[data-reset]').forEach(function (b) {
+    b.onclick = async function () {
+      var who = b.dataset.reset; if (!confirmTwice(b)) return; b.disabled = true;
+      try { await q(sb.rpc('admin_set_content', { p_key: 'hero_image_' + who, p_value: '' })); await q(sb.rpc('admin_set_content', { p_key: 'hero_link_' + who, p_value: '' })); route(); }
+      catch (e) { b.disabled = false; document.getElementById('e-' + who).textContent = msg(e); }
+    };
+  });
 }
 
 /* ---------- admins ---------- */
@@ -339,6 +498,10 @@ async function vAdmins() {
   await profiles(rows.map(function (x) { return x.user_id; }));
   var em = await q(sb.from('profile_private').select('id,email').in('id', rows.map(function (x) { return x.user_id; })));
   pg('<div class="card"><h3>Admins (' + rows.length + ')</h3><div class="tw"><table class="tbl"><tr><th>Email</th><th>Since</th><th></th></tr>' + rows.map(function (x) { var e = em.filter(function (z) { return z.id === x.user_id; })[0] || {}; var me = x.user_id === A.user.id; return '<tr><td>' + esc(e.email || nm(x.user_id)) + (me ? ' ' + pill('You', 'br') : '') + '</td><td>' + dt(x.created_at) + '</td><td>' + (me ? '' : '<button class="btn sm d" data-rm="' + x.user_id + '">Remove</button>') + '</td></tr>'; }).join('') + '</table></div><p class="err" id="ae"></p></div><div class="card"><h3>Invite another admin</h3><p class="mut sm" style="margin-top:0">Only needed once open signup is closed. Create a one-time code (valid 7 days), send it privately; they sign in at /admin and enter it.</p><button class="btn p" id="inv">Create invite code</button><p id="code" style="font-size:22px;font-weight:800;letter-spacing:.08em;margin:12px 0 0;overflow-wrap:anywhere"></p></div>');
+  var cfg = await q(sb.rpc('admin_get_settings')), open = cfg.some(function (x) { return x.key === 'open_signup' && x.value === 'true'; });
+  var oc = document.createElement('div'); oc.className = 'card'; oc.innerHTML = '<h3>Admin signup</h3><p class="mut sm" style="margin-top:0">' + (open ? 'Open: anyone who signs up at /admin becomes an admin.' : 'Closed: new accounts need an invite code.') + '</p><button class="btn ' + (open ? 'd' : 'p') + '" id="os">' + (open ? 'Close admin signup' : 'Open admin signup') + '</button>';
+  document.getElementById('pg').appendChild(oc);
+  document.getElementById('os').onclick = async function () { try { await q(sb.rpc('admin_set_setting', { p_key: 'open_signup', p_value: open ? 'false' : 'true' })); route(); } catch (e) { document.getElementById('ae').textContent = msg(e); } };
   document.getElementById('inv').onclick = async function () {
     try { var c = await q(sb.rpc('admin_create_invite')); document.getElementById('code').textContent = c; } catch (e) { document.getElementById('ae').textContent = msg(e); }
   };

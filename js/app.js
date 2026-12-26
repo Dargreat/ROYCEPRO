@@ -3,7 +3,7 @@
 
 var renderToken = 0;
 
-function isAppRoute(r) { return USER_R.indexOf(r) > -1 || TASKER_R.indexOf(r) > -1 || ['messages', 'notifications', 'profile-settings', 'help'].indexOf(r) > -1; }
+function isAppRoute(r) { return USER_R.indexOf(r) > -1 || TASKER_R.indexOf(r) > -1 || ['messages', 'notifications', 'profile-settings', 'help', 'cart', 'checkout', 'my-orders', 'sell'].indexOf(r) > -1; }
 
 function guard(r) {
   if (isAppRoute(r) && !S.session) return 'login';
@@ -80,9 +80,11 @@ async function safe(fn) { try { return await fn(); } catch (e) { console.error(e
 
 /* ---------- clicks ---------- */
 document.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-theme-toggle],[data-seg],[data-eye],[data-chip],[data-conv],[data-notif],[data-readall],[data-stab],[data-mf],[data-menu],[data-filter],[data-accept],[data-release],[data-release-yes],[data-release-no],[data-qf],[data-scope],[data-activate],[data-msgto],[data-confirm],[data-stars],[data-complete],[data-addupd],[data-refresh],[data-report],[data-del],[data-fill-loc],[data-newticket],[data-oauth],[data-forgot],[data-logout],[data-nf],[data-rev],[data-rmskill],[data-addskill],[data-mback],[data-scroll],[data-go],[data-cat]');
+  var t = ev.target.closest('[data-sh],[data-theme-toggle],[data-seg],[data-eye],[data-chip],[data-conv],[data-notif],[data-readall],[data-stab],[data-mf],[data-menu],[data-filter],[data-soon],[data-accept],[data-release],[data-release-yes],[data-release-no],[data-qf],[data-scope],[data-activate],[data-msgto],[data-confirm],[data-stars],[data-complete],[data-addupd],[data-refresh],[data-report],[data-del],[data-fill-loc],[data-newticket],[data-oauth],[data-forgot],[data-logout],[data-nf],[data-rev],[data-rmskill],[data-addskill],[data-mback],[data-scroll],[data-go],[data-cat]');
   if (!t) return;
   var d = t.dataset;
+
+  if (t.hasAttribute('data-sh')) { SHOP.click(t); return; }
 
   if (t.hasAttribute('data-theme-toggle')) {
     var next = isDark() ? 'light' : 'dark';
@@ -112,7 +114,7 @@ document.addEventListener('click', function (ev) {
   if (d.notif !== undefined) {
     var n = S.notifs[+d.notif]; if (!n) return;
     if (!n.read) { n.read = true; sb.from('notifications').update({ read: true }).eq('id', n.id).then(function () {}); }
-    var parts = String(n.link || '').split(':'), l = parts[0]; if (parts[1] && l === 'applications') S.pickId = parts[1]; if (parts[1] && l === 'messages') S.convoId = parts[1]; if (l && ROUTES.indexOf(l) > -1) go(l); else render(true);
+    var parts = String(n.link || '').split(':'), l = parts[0]; if (parts[1] && l === 'applications') S.pickId = parts[1]; if (parts[1] && l === 'messages') S.convoId = parts[1]; if (parts[1] && (l === 'my-orders' || l === 'sell')) { SO.oid = parts[1]; SO.ask = ''; SO.err = ''; if (l === 'sell') SL.tab = 'orders'; } if (l && ROUTES.indexOf(l) > -1) go(l); else render(true);
     return;
   }
   if (d.stab) { S.setTab = d.stab; if (d.go && route() !== d.go) go(d.go); else render(true); return; }
@@ -120,6 +122,7 @@ document.addEventListener('click', function (ev) {
   if (d.viewp !== undefined) { S.viewing = +d.viewp; render(true); return; }
   if (d.prop) { S.open[d.prop] = !S.open[d.prop]; render(true); return; }
   if (d.activate) { S.activeId = d.activate; safe(async function () { await loadTaskerHome(); render(true); }); return; }
+  if (t.hasAttribute('data-soon')) { toast('The Royce app is coming soon. You can use everything on the website for now.'); return; }
   if (d.qf) { S.qf[d.qf] = !S.qf[d.qf]; rerenderList(); return; }
   if (d.scope) { S.scope = d.scope; render(true); return; }
   if (d.release) { S.relAsk = d.release; render(true); return; }
@@ -213,6 +216,7 @@ function rerenderList() {
 document.addEventListener('submit', function (ev) {
   var f = ev.target; ev.preventDefault();
   var id = f.id;
+  if (/^(sh|co)-/.test(id)) return SHOP.submit(id, f);
   if (id === 'signup-form') return doSignup();
   if (id === 'login-form') return doLogin();
   if (id === 'post-task') return doPostTask();
@@ -222,6 +226,7 @@ document.addEventListener('submit', function (ev) {
   if (id === 'review-form') return doReview();
   if (id === 'st-form') return doSaveProfile();
   if (id === 'acc-form') return doSaveAccount();
+  if (id === 'kyc-form') return doKyc();
   if (id === 'pw-form') return doPassword();
   if (id === 'hp-form' || id === 'ct-form') return doTicket(id);
 });
@@ -277,7 +282,7 @@ async function doPostTask() {
     await qq(sb.from('tasks').insert({ customer_id: uid(), title: name, description: desc, category: cat, budget: budget, location: loc, state: st, city: city, due_at: dueD.toISOString(), image_url: url, priority: hrs <= 24 ? 'High' : hrs <= 72 ? 'Medium' : 'Low', requirements: reqs, milestones: ms, tags: [cat] }));
     toast('Task posted! Taskers can now accept it.');
     await loadMyTasks(); S.myFilter = 'all'; go('my-tasks');
-  } catch (e) { busy('pt-btn', false); setErr('pt-err', msg(e)); }
+  } catch (e) { busy('pt-btn', false); setErr('pt-err', /row-level security/i.test(msg(e)) && S.me && S.me.kyc_status !== 'approved' ? 'Verify your identity in Settings, Verification, before posting tasks.' : msg(e)); }
 }
 async function doMilestone(form) {
   var a = S.active; if (!a) return;
@@ -335,6 +340,23 @@ async function doSaveProfile() {
     await loadMe(); toast('Profile saved'); render(true);
   } catch (e) { busy('st-btn', false); setErr('st-err', msg(e)); }
 }
+async function doKyc() {
+  var type = val('kyc-type'), num = val('kyc-num').replace(/\s+/g, ''), name = val('kyc-name'), dob = val('kyc-dob');
+  var idf = (document.getElementById('kyc-id').files || [])[0], sf = (document.getElementById('kyc-selfie').files || [])[0];
+  if (!num) return setErr('kyc-err', 'Enter your ID number.');
+  if (type === 'nin' && !/^\d{11}$/.test(num)) return setErr('kyc-err', 'A NIN has exactly 11 digits.');
+  if (name.length < 3) return setErr('kyc-err', 'Enter your full name as it appears on the ID.');
+  if (!dob) return setErr('kyc-err', 'Enter your date of birth.');
+  if (!idf) return setErr('kyc-err', 'Upload a photo of your ID.');
+  if (!sf) return setErr('kyc-err', 'Upload a selfie holding your ID.');
+  if (!document.getElementById('kyc-ok').checked) return setErr('kyc-err', 'Tick the box to confirm the documents are yours.');
+  setErr('kyc-err', ''); busy('kyc-btn', true, 'Uploading...');
+  try {
+    var p1 = await uploadPrivate(idf), p2 = await uploadPrivate(sf);
+    await qq(sb.rpc('submit_kyc', { p_type: type, p_number: num, p_name: name, p_dob: dob, p_id_path: p1, p_selfie_path: p2 }));
+    await loadMe(); await loadNotifs().catch(function () {}); toast('Submitted. We will review it shortly.'); render(true);
+  } catch (e) { busy('kyc-btn', false); setErr('kyc-err', msg(e)); }
+}
 async function doSaveAccount() {
   try {
     var bank = document.getElementById('st-bank');
@@ -370,6 +392,7 @@ async function doTicket(id) {
 /* ---------- inputs ---------- */
 document.addEventListener('input', function (ev) {
   var t = ev.target, id = t.id;
+  if (id === 'sh-q') return SHOP.input(t);
   if (id === 'list-q') { S.q = t.value; rerenderList(); }
   else if (id === 'my-q') { S.q = t.value; var el = document.getElementById('my-res'); if (el) el.innerHTML = myRows(); }
   else if (id === 'faq-q') { var f = document.getElementById('faq-res'); if (f) f.innerHTML = faqHTML(t.value); }
@@ -377,6 +400,22 @@ document.addEventListener('input', function (ev) {
 });
 document.addEventListener('change', function (ev) {
   var t = ev.target;
+  if (/^(sh|co)-/.test(t.id) && SHOP.change(t)) return;
+  if (t.id === 'st-photo') {
+    var pf = t.files && t.files[0]; if (!pf) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(pf.type)) { t.value = ''; toast('Use a JPG, PNG or WebP photo.'); return; }
+    if (pf.size > 5 * 1024 * 1024) { t.value = ''; toast('Choose a photo under 5MB.'); return; }
+    var keep = keepStForm(); toast('Uploading photo...');
+    safe(async function () {
+      try {
+        var url = await uploadFile('avatars', pf);
+        await qq(sb.from('profiles').update({ avatar_url: url }).eq('id', uid()));
+        await loadMe(); render(true); restoreStForm(keep); toast('Photo updated');
+      } catch (e) { toast(msg(e)); t.value = ''; }
+    });
+    return;
+  }
+  if (t.id === 'kyc-id' || t.id === 'kyc-selfie') { var kl = document.getElementById(t.id + '-l'), kf = t.files[0]; if (kf && kf.size > 5 * 1024 * 1024) { t.value = ''; setErr('kyc-err', 'Each photo must be under 5MB.'); if (kl) kl.textContent = 'Click to upload'; } else if (kl) kl.textContent = kf ? kf.name : 'Click to upload'; return; }
   if (t.id === 'list-sort') { S.sort = t.value; rerenderList(); }
   else if (t.id === 'list-state') { S.scope = t.value; rerenderList(); }
   else if (t.id === 'pt-file') {
