@@ -351,7 +351,7 @@ function sellPage() {
   return shell('sell', (SL.tab === 'edit' ? '' : kycBanner()) + body);
 }
 
-PAGES.shop = shopPage; PAGES.product = productPage; PAGES.cart = cartPage; PAGES.checkout = checkoutPage; PAGES['my-orders'] = myOrdersPage; PAGES.sell = sellPage;
+PAGES.ride = ridePage; PAGES.shop = shopPage; PAGES.product = productPage; PAGES.cart = cartPage; PAGES.checkout = checkoutPage; PAGES['my-orders'] = myOrdersPage; PAGES.sell = sellPage;
 
 /* ---------- actions ---------- */
 function rerender() { render(true); }
