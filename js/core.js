@@ -8,8 +8,8 @@ var $root = document.getElementById('root');
 
 var ROUTES = ['landing','signup','login','browse','about','faqs','terms','privacy','contact',
   'dashboard','my-tasks','applications','tasker','new-tasks','task-detail','progress','completed','reviews',
-  'messages','notifications','profile-settings','help','shop','product','cart','checkout','my-orders','sell'];
-var PUBLIC_R = ['landing','signup','login','browse','about','faqs','terms','privacy','contact','shop','product'];
+  'messages','notifications','profile-settings','help','shop','product','ride','cart','checkout','my-orders','sell'];
+var PUBLIC_R = ['landing','signup','login','browse','about','faqs','terms','privacy','contact','shop','product','ride'];
 var USER_R = ['dashboard','my-tasks','applications'];
 var TASKER_R = ['tasker','new-tasks','task-detail','progress','completed','reviews'];
 var CATS = [['Shopping & Pickups','bag'],['Home Assistance','home'],['Deliveries','truck'],['Cleaning','broom'],['Personal Assistance','user'],['Repairs & Maintenance','wrench']];
